@@ -1,16 +1,35 @@
 const express = require('express');
 const http = require('http');
+const https = require('https');
 const WebSocket = require('ws');
 const cors = require('cors');
 const fs = require('fs');
 const path = require('path');
 const { execFile } = require('child_process');
 
+const CERTS_DIR = path.join(__dirname, 'certs');
 const app = express();
-const server = http.createServer(app);
-const wss = new WebSocket.Server({ server });
 
-const PORT = process.env.PORT || 3000;
+// Primary transport is HTTPS/WSS. A legacy plain-HTTP listener runs alongside it,
+// purely so the existing fleet (still on the old unsigned, unauthenticated agent)
+// keeps reporting during migration - it is NOT authenticated and should be retired
+// once every device has been moved to the new signed agent (see /api/migration-status).
+const tlsOptions = {
+  pfx: fs.readFileSync(path.join(CERTS_DIR, 'aerofleet_tls.pfx')),
+  passphrase: fs.readFileSync(path.join(CERTS_DIR, 'tls_pfx_password.txt'), 'utf8').trim()
+};
+const server = https.createServer(tlsOptions, app);
+const legacyServer = http.createServer(app);
+const wss = new WebSocket.Server({ server });
+const legacyWss = new WebSocket.Server({ server: legacyServer });
+
+// IMPORTANT: every currently-deployed agent across the fleet is hardcoded to
+// http://172.16.47.111:3000 - so port 3000 MUST stay the plain-HTTP legacy listener
+// until the whole fleet has migrated to the new signed agent (which will point at
+// the new HTTPS port below). Swapping this would silently stop all telemetry from
+// every unmigrated machine the instant the server restarts.
+const PORT = process.env.PORT || 3443;       // new HTTPS/WSS - pilot + future default
+const LEGACY_PORT = process.env.LEGACY_PORT || 3000; // existing fleet, unauthenticated, deprecated
 const DB_FILE = path.join(__dirname, 'devices_db.json');
 const NON_DOMAIN_FILE = path.join(__dirname, 'non_domain_devices.json');
 const NON_DOMAIN_SCRIPT = path.join(__dirname, 'discover_non_domain.ps1');
@@ -166,13 +185,16 @@ function runNonDomainDiscovery() {
   });
 }
 
-// WebSocket broadcast helper
+// WebSocket broadcast helper - reaches clients on both the primary (WSS) and
+// legacy (WS) listeners during the migration period.
 function broadcast(message) {
   const data = JSON.stringify(message);
-  wss.clients.forEach((client) => {
-    if (client.readyState === WebSocket.OPEN) {
-      client.send(data);
-    }
+  [wss, legacyWss].forEach((server) => {
+    server.clients.forEach((client) => {
+      if (client.readyState === WebSocket.OPEN) {
+        client.send(data);
+      }
+    });
   });
 }
 
@@ -283,10 +305,10 @@ setInterval(() => {
 // Auto-save database to disk every 30 seconds
 setInterval(saveDatabase, 30000);
 
-// WebSocket Connections handler
-wss.on('connection', (ws) => {
+// WebSocket Connections handler - shared by both the primary (WSS) and legacy (WS) listeners
+function handleWsConnection(ws) {
   console.log('Dashboard client connected via WebSocket.');
-  
+
   // Send current state to newly connected client
   ws.send(JSON.stringify({
     type: 'init',
@@ -300,13 +322,18 @@ wss.on('connection', (ws) => {
   ws.on('close', () => {
     console.log('Dashboard client disconnected.');
   });
-});
+}
+wss.on('connection', handleWsConnection);
+legacyWss.on('connection', handleWsConnection);
 
 // Start Server
 loadDatabase();
 loadNonDomainInventory();
 server.listen(PORT, () => {
-  console.log(`Server listening on http://localhost:${PORT}`);
+  console.log(`Primary HTTPS/WSS server listening on https://0.0.0.0:${PORT}`);
+});
+legacyServer.listen(LEGACY_PORT, () => {
+  console.log(`Legacy plain-HTTP listener (unauthenticated, deprecated) on http://0.0.0.0:${LEGACY_PORT} - for agents not yet migrated to the signed/encrypted client.`);
 });
 
 // Kick off an initial non-domain scan shortly after startup, then repeat periodically.
