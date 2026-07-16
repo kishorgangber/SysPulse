@@ -48,6 +48,24 @@ db.exec(`
     PRIMARY KEY (hostname, hour_ts)
   );
   CREATE INDEX IF NOT EXISTS idx_hourly_hostname_ts ON telemetry_hourly(hostname, hour_ts);
+
+  -- Phase 2: latest-snapshot extended inventory (hardware/security/software/patches).
+  -- Slow-changing data, so this is a "latest known state" table (one row per device),
+  -- not time-series - the agent overwrites it every few hours, not every 5 seconds.
+  CREATE TABLE IF NOT EXISTS device_inventory (
+    hostname TEXT PRIMARY KEY,
+    updated_at INTEGER NOT NULL,
+    data_json TEXT NOT NULL
+  );
+
+  -- B5: warranty/purchase-date tracking. Manually entered via the dashboard since
+  -- vendor API integration (Dell/HP/Lenovo) needs real API credentials we don't have.
+  CREATE TABLE IF NOT EXISTS device_manual_fields (
+    hostname TEXT PRIMARY KEY,
+    purchase_date TEXT,
+    warranty_expiry TEXT,
+    notes TEXT
+  );
 `);
 
 const insertRawStmt = db.prepare(`
@@ -146,4 +164,46 @@ function getHistory(hostname, sinceMs) {
   `).all(hostname, sinceMs).map(r => ({ ...r, resolution: 'hourly' }));
 }
 
-module.exports = { queueTelemetry, flushPending, rollupAndPrune, getHistory, db };
+// --- Phase 2: extended inventory (latest snapshot per device) ---
+const upsertInventoryStmt = db.prepare(`
+  INSERT INTO device_inventory (hostname, updated_at, data_json)
+  VALUES (@hostname, @updated_at, @data_json)
+  ON CONFLICT(hostname) DO UPDATE SET updated_at = excluded.updated_at, data_json = excluded.data_json
+`);
+function saveInventory(hostname, inventoryObj) {
+  upsertInventoryStmt.run({
+    hostname,
+    updated_at: Date.now(),
+    data_json: JSON.stringify(inventoryObj)
+  });
+}
+function getInventory(hostname) {
+  const row = db.prepare('SELECT updated_at, data_json FROM device_inventory WHERE hostname = ?').get(hostname);
+  if (!row) return null;
+  return { updated_at: row.updated_at, ...JSON.parse(row.data_json) };
+}
+
+// --- B5: manual warranty/purchase-date fields ---
+const upsertManualStmt = db.prepare(`
+  INSERT INTO device_manual_fields (hostname, purchase_date, warranty_expiry, notes)
+  VALUES (@hostname, @purchase_date, @warranty_expiry, @notes)
+  ON CONFLICT(hostname) DO UPDATE SET purchase_date = excluded.purchase_date, warranty_expiry = excluded.warranty_expiry, notes = excluded.notes
+`);
+function saveManualFields(hostname, fields) {
+  upsertManualStmt.run({
+    hostname,
+    purchase_date: fields.purchase_date || null,
+    warranty_expiry: fields.warranty_expiry || null,
+    notes: fields.notes || null
+  });
+}
+function getManualFields(hostname) {
+  return db.prepare('SELECT purchase_date, warranty_expiry, notes FROM device_manual_fields WHERE hostname = ?').get(hostname)
+    || { purchase_date: null, warranty_expiry: null, notes: null };
+}
+
+module.exports = {
+  queueTelemetry, flushPending, rollupAndPrune, getHistory,
+  saveInventory, getInventory, saveManualFields, getManualFields,
+  db
+};

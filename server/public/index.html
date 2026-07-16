@@ -345,6 +345,21 @@
             <p id="detail-recommendation-text">PC diagnostics are healthy. No preventive maintenance actions are currently required.</p>
           </div>
 
+          <!-- Extended Inventory (Phase 2: hardware, security, software, patches) -->
+          <div class="detail-section">
+            <h3>Extended Inventory <span class="inventory-updated" id="inventory-updated-text"></span></h3>
+            <div class="inventory-tabs" id="inventory-tabs">
+              <button class="pill active" data-tab="hardware">Hardware</button>
+              <button class="pill" data-tab="storage">Storage</button>
+              <button class="pill" data-tab="security">Security</button>
+              <button class="pill" data-tab="software">Software</button>
+              <button class="pill" data-tab="patches">Patches</button>
+            </div>
+            <div id="inventory-content" class="inventory-content">
+              <p class="inventory-empty">No extended inventory collected yet - the agent gathers this every few hours, not every 5 seconds.</p>
+            </div>
+          </div>
+
           <!-- Remote Actions -->
           <div class="detail-section">
             <h3>Remote Actions</h3>

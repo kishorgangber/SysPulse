@@ -482,6 +482,106 @@ body {
   padding: 30px 0;
 }
 
+/* Extended Inventory (Phase 2) */
+.inventory-updated {
+  font-size: 10px;
+  color: var(--text-muted);
+  text-transform: none;
+  letter-spacing: 0;
+  font-weight: 400;
+  margin-left: 6px;
+}
+
+.inventory-tabs {
+  display: flex;
+  gap: 6px;
+  margin-bottom: 10px;
+  flex-wrap: wrap;
+}
+
+.inventory-tabs .pill {
+  background: rgba(30, 41, 59, 0.3);
+  border: 1px solid var(--border-color);
+  color: var(--text-secondary);
+  padding: 4px 10px;
+  border-radius: 6px;
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.inventory-tabs .pill.active {
+  background: var(--primary);
+  border-color: var(--primary);
+  color: #fff;
+}
+
+.inventory-content {
+  background: rgba(255, 255, 255, 0.02);
+  border: 1px solid var(--border-color);
+  border-radius: 10px;
+  padding: 12px;
+  font-size: 12px;
+  max-height: 320px;
+  overflow-y: auto;
+}
+
+.inventory-empty {
+  color: var(--text-muted);
+  font-size: 12px;
+  text-align: center;
+  padding: 16px 0;
+}
+
+.inventory-row {
+  display: flex;
+  justify-content: space-between;
+  padding: 5px 0;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.03);
+}
+
+.inventory-row span:first-child { color: var(--text-secondary); }
+.inventory-row span:last-child { font-weight: 600; text-align: right; }
+
+.inventory-disk-card, .inventory-security-card {
+  background: rgba(255, 255, 255, 0.02);
+  border: 1px solid var(--border-color);
+  border-radius: 8px;
+  padding: 8px 10px;
+  margin-bottom: 8px;
+}
+
+.inventory-disk-card .disk-title, .inventory-security-card .sec-title {
+  font-weight: 700;
+  margin-bottom: 4px;
+  font-size: 12px;
+}
+
+.inventory-software-search {
+  width: 100%;
+  background: rgba(0, 0, 0, 0.25);
+  border: 1px solid var(--border-color);
+  border-radius: 8px;
+  padding: 6px 10px;
+  color: var(--text-primary);
+  font-size: 12px;
+  margin-bottom: 8px;
+}
+
+.inventory-software-item {
+  display: flex;
+  justify-content: space-between;
+  padding: 4px 0;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.03);
+  font-size: 11px;
+}
+
+.inventory-software-item .sw-name { color: var(--text-primary); }
+.inventory-software-item .sw-version { color: var(--text-muted); }
+
+.badge-good { color: var(--status-online); font-weight: 600; }
+.badge-warn { color: var(--status-warning); font-weight: 600; }
+.badge-bad { color: var(--status-critical); font-weight: 600; }
+
 /* Controls & Filters Bar */
 .controls-bar {
   display: flex;

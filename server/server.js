@@ -84,7 +84,7 @@ function saveUsers(users) {
 // Paths reachable without a session: the login page itself, its assets, the login/logout
 // API, and the agent telemetry endpoint (authenticated separately via bearer token, not
 // a human session).
-const PUBLIC_PATHS = new Set(['/login.html', '/login.js', '/style.css', '/favicon.ico', '/api/login', '/api/report']);
+const PUBLIC_PATHS = new Set(['/login.html', '/login.js', '/style.css', '/favicon.ico', '/api/login', '/api/report', '/api/report-extended']);
 
 function requireSession(req, res, next) {
   if (PUBLIC_PATHS.has(req.path)) return next();
@@ -368,8 +368,45 @@ app.post('/api/report', requireAgentToken, (req, res) => {
   res.status(200).json({ success: true, status: device.status });
 });
 
+// Phase 2: extended inventory (hardware/security/software/patches). Sent by the
+// agent every few hours, not every 5s - see agent.ps1's Get-ExtendedInventory.
+app.post('/api/report-extended', requireAgentToken, (req, res) => {
+  const payload = req.body;
+  if (!payload || !payload.hostname) {
+    return res.status(400).json({ error: 'Invalid payload: Hostname is required.' });
+  }
+  const hostname = payload.hostname.toUpperCase();
+  try {
+    telemetryDb.saveInventory(hostname, payload);
+    res.status(200).json({ success: true });
+  } catch (err) {
+    res.status(500).json({ error: 'Failed to store inventory: ' + err.message });
+  }
+});
+
 app.get('/api/devices', (req, res) => {
   res.json(Object.values(devices));
+});
+
+app.get('/api/devices/:hostname/inventory', (req, res) => {
+  const hostname = (req.params.hostname || '').toUpperCase();
+  const inventory = telemetryDb.getInventory(hostname);
+  if (!inventory) {
+    return res.status(404).json({ error: 'No extended inventory reported yet for this device.' });
+  }
+  res.json(inventory);
+});
+
+app.get('/api/devices/:hostname/manual-fields', (req, res) => {
+  const hostname = (req.params.hostname || '').toUpperCase();
+  res.json(telemetryDb.getManualFields(hostname));
+});
+
+app.post('/api/devices/:hostname/manual-fields', requireRole('admin', 'technician'), (req, res) => {
+  const hostname = (req.params.hostname || '').toUpperCase();
+  const { purchase_date, warranty_expiry, notes } = req.body || {};
+  telemetryDb.saveManualFields(hostname, { purchase_date, warranty_expiry, notes });
+  res.json({ success: true });
 });
 
 // Historical CPU/RAM/disk trend for one device. ?hours=N controls how far back to

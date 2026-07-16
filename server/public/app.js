@@ -340,6 +340,7 @@ function selectDevice(id) {
     drawerMain.classList.remove('hidden');
     updateDrawerDetails(dev);
     fetchAndRenderTrend(id);
+    fetchAndRenderInventory(id);
   }
 }
 
@@ -418,6 +419,144 @@ document.getElementById('trend-range-pills').querySelectorAll('.pill').forEach(p
     pill.classList.add('active');
     trendRangeHours = parseInt(pill.dataset.hours, 10);
     if (selectedDeviceId) fetchAndRenderTrend(selectedDeviceId);
+  });
+});
+
+// ---------------------------------------------------------------
+// Extended Inventory (Phase 2: hardware/security/software/patches)
+// ---------------------------------------------------------------
+
+let currentInventory = null;
+let inventoryTab = 'hardware';
+
+async function fetchAndRenderInventory(hostname) {
+  const contentEl = document.getElementById('inventory-content');
+  const updatedEl = document.getElementById('inventory-updated-text');
+  try {
+    const res = await fetch(`/api/devices/${encodeURIComponent(hostname)}/inventory`);
+    if (!res.ok) {
+      currentInventory = null;
+      updatedEl.textContent = '';
+      contentEl.innerHTML = `<p class="inventory-empty">No extended inventory collected yet for this device - the agent gathers this every few hours, not every 5 seconds.</p>`;
+      return;
+    }
+    currentInventory = await res.json();
+    updatedEl.textContent = `updated ${formatTimeAgo(currentInventory.updated_at)}`;
+    renderInventoryTab();
+  } catch (err) {
+    console.error('Failed to load inventory:', err);
+  }
+}
+
+function escapeHtml(str) {
+  const div = document.createElement('div');
+  div.textContent = str ?? '';
+  return div.innerHTML;
+}
+
+function renderInventoryTab() {
+  const contentEl = document.getElementById('inventory-content');
+  if (!currentInventory) return;
+  const inv = currentInventory;
+
+  if (inventoryTab === 'hardware') {
+    const hw = inv.hardware || {};
+    const ram = inv.ram || {};
+    const age = inv.age || {};
+    contentEl.innerHTML = `
+      <div class="inventory-row"><span>Manufacturer</span><span>${escapeHtml(hw.manufacturer) || 'N/A'}</span></div>
+      <div class="inventory-row"><span>Model</span><span>${escapeHtml(hw.model) || 'N/A'}</span></div>
+      <div class="inventory-row"><span>Serial Number</span><span>${escapeHtml(hw.serial) || 'N/A'}</span></div>
+      <div class="inventory-row"><span>CPU</span><span>${escapeHtml(hw.cpu) || 'N/A'}</span></div>
+      <div class="inventory-row"><span>Motherboard</span><span>${escapeHtml(hw.motherboard) || 'N/A'}</span></div>
+      <div class="inventory-row"><span>BIOS Version</span><span>${escapeHtml(hw.biosVersion) || 'N/A'}</span></div>
+      <div class="inventory-row"><span>RAM Installed</span><span>${ram.totalRamGB ?? 'N/A'} GB</span></div>
+      <div class="inventory-row"><span>RAM Slots Used</span><span>${ram.populatedSlots ?? '?'} / ${ram.totalSlots ?? '?'}</span></div>
+      <div class="inventory-row"><span>Max Supported RAM</span><span>${ram.maxSupportedRamGB ?? 'N/A'} GB</span></div>
+      <div class="inventory-row"><span>BIOS Release Date (age proxy)</span><span>${escapeHtml(age.biosReleaseDate) || 'N/A'}</span></div>
+    `;
+  } else if (inventoryTab === 'storage') {
+    const disks = inv.disks || [];
+    const battery = inv.battery || {};
+    let html = disks.map(d => {
+      const wearClass = (d.wearPercent ?? 0) > 10 ? 'badge-bad' : 'badge-good';
+      return `
+        <div class="inventory-disk-card">
+          <div class="disk-title">${escapeHtml(d.name) || 'Disk'}</div>
+          <div class="inventory-row"><span>Temperature</span><span>${d.temperatureC ?? 'N/A'}&deg;C</span></div>
+          <div class="inventory-row"><span>Wear</span><span class="${wearClass}">${d.wearPercent ?? 'N/A'}%</span></div>
+          <div class="inventory-row"><span>Read Errors</span><span>${d.readErrorsTotal ?? 'N/A'}</span></div>
+          <div class="inventory-row"><span>Power-On Hours</span><span>${d.powerOnHours ?? 'N/A'}</span></div>
+        </div>`;
+    }).join('');
+    if (battery.present) {
+      const wearClass = (battery.wearPercent ?? 0) > 30 ? 'badge-bad' : (battery.wearPercent ?? 0) > 15 ? 'badge-warn' : 'badge-good';
+      html += `
+        <div class="inventory-disk-card">
+          <div class="disk-title">Battery</div>
+          <div class="inventory-row"><span>Wear</span><span class="${wearClass}">${battery.wearPercent ?? 'N/A'}%</span></div>
+          <div class="inventory-row"><span>Cycle Count</span><span>${battery.cycleCount ?? 'N/A'}</span></div>
+          <div class="inventory-row"><span>Design Capacity</span><span>${battery.designCapacityMWh ?? 'N/A'} mWh</span></div>
+          <div class="inventory-row"><span>Full Charge Capacity</span><span>${battery.fullChargeCapacityMWh ?? 'N/A'} mWh</span></div>
+        </div>`;
+    } else {
+      html += `<p class="inventory-empty">No battery (desktop).</p>`;
+    }
+    contentEl.innerHTML = html || `<p class="inventory-empty">No storage data.</p>`;
+  } else if (inventoryTab === 'security') {
+    const sec = inv.security || {};
+    const bl = sec.bitlocker || [];
+    const fw = sec.firewall || {};
+    const av = sec.antivirusProducts || [];
+    const admins = sec.localAdmins || [];
+    let html = `<div class="inventory-security-card"><div class="sec-title">BitLocker</div>`;
+    html += bl.length
+      ? bl.map(d => `<div class="inventory-row"><span>${escapeHtml(d.drive)}</span><span class="${d.protectionStatus === 'On' ? 'badge-good' : 'badge-bad'}">${escapeHtml(d.protectionStatus)}</span></div>`).join('')
+      : `<p class="inventory-empty">No data.</p>`;
+    html += `</div><div class="inventory-security-card"><div class="sec-title">Firewall</div>`;
+    html += Object.keys(fw).length
+      ? Object.entries(fw).map(([name, enabled]) => `<div class="inventory-row"><span>${escapeHtml(name)}</span><span class="${enabled ? 'badge-good' : 'badge-bad'}">${enabled ? 'On' : 'Off'}</span></div>`).join('')
+      : `<p class="inventory-empty">No data.</p>`;
+    html += `</div><div class="inventory-security-card"><div class="sec-title">Antivirus</div>`;
+    html += av.length ? av.map(name => `<div class="inventory-row"><span>${escapeHtml(name)}</span><span class="badge-good">Registered</span></div>`).join('') : `<p class="inventory-empty">None detected.</p>`;
+    html += `</div><div class="inventory-security-card"><div class="sec-title">Local Administrators</div>`;
+    html += admins.length ? admins.map(name => `<div class="inventory-row"><span>${escapeHtml(name)}</span></div>`).join('') : `<p class="inventory-empty">No data.</p>`;
+    html += `</div>`;
+    contentEl.innerHTML = html;
+  } else if (inventoryTab === 'software') {
+    const sw = inv.software || [];
+    contentEl.innerHTML = `
+      <input type="text" class="inventory-software-search" id="inventory-software-search" placeholder="Search ${sw.length} installed apps...">
+      <div id="inventory-software-list"></div>
+    `;
+    const renderList = (filter) => {
+      const q = (filter || '').toLowerCase();
+      const filtered = sw.filter(s => (s.name || '').toLowerCase().includes(q));
+      document.getElementById('inventory-software-list').innerHTML = filtered.map(s =>
+        `<div class="inventory-software-item"><span class="sw-name">${escapeHtml(s.name)}</span><span class="sw-version">${escapeHtml(s.version) || ''}</span></div>`
+      ).join('') || `<p class="inventory-empty">No matches.</p>`;
+    };
+    renderList('');
+    document.getElementById('inventory-software-search').addEventListener('input', (e) => renderList(e.target.value));
+  } else if (inventoryTab === 'patches') {
+    const p = inv.patches || {};
+    const rebootClass = p.rebootPending ? 'badge-bad' : 'badge-good';
+    const missingClass = (p.missingUpdatesCount ?? 0) > 0 ? 'badge-warn' : 'badge-good';
+    contentEl.innerHTML = `
+      <div class="inventory-row"><span>Last Installed Update</span><span>${escapeHtml(p.lastHotfixId) || 'N/A'} (${escapeHtml(p.lastHotfixDate) || 'N/A'})</span></div>
+      <div class="inventory-row"><span>Pending Reboot</span><span class="${rebootClass}">${p.rebootPending ? 'Yes' : 'No'}</span></div>
+      <div class="inventory-row"><span>Missing Updates</span><span class="${missingClass}">${p.missingUpdatesCount ?? 'Unknown'}</span></div>
+      <div class="inventory-row"><span>Check Method</span><span>${escapeHtml(p.searchMethod) || 'N/A'}</span></div>
+    `;
+  }
+}
+
+document.getElementById('inventory-tabs').querySelectorAll('.pill').forEach(pill => {
+  pill.addEventListener('click', () => {
+    document.getElementById('inventory-tabs').querySelectorAll('.pill').forEach(p => p.classList.remove('active'));
+    pill.classList.add('active');
+    inventoryTab = pill.dataset.tab;
+    renderInventoryTab();
   });
 });
 
