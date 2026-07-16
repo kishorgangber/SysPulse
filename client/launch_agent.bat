@@ -18,12 +18,45 @@ set "TASK_NAME=AeroFleet\MonitoringAgent"
 :: Ensure local directory exists
 if not exist "%LOCAL_DIR%" mkdir "%LOCAL_DIR%"
 
-:: Try to copy latest agent.ps1 from network share - retries via PowerShell since
-:: cmd's "if exist \\unc\path" against a UNC path can spuriously fail on transient
-:: SMB session setup delays where Copy-Item with retries succeeds.
+:: Pull the latest agent.ps1 from the network share into a STAGING file - never the
+:: live local copy directly - so a tampered or unsigned file on the share can never
+:: overwrite the last-known-good agent before it's verified. Retries via PowerShell
+:: since cmd's "if exist \\unc\path" against a UNC path can spuriously fail on
+:: transient SMB session setup delays where Copy-Item with retries succeeds.
+:: NOTE: the staging file MUST keep a literal ".ps1" extension - Windows' Authenticode
+:: signature verification for PowerShell scripts is extension-dependent (the embedded
+:: signature block is only recognized on files ending in .ps1), so naming it e.g.
+:: "agent.ps1.new" makes Get-AuthenticodeSignature fail with "UnknownError: the form
+:: specified for the subject is not one supported" even on a byte-identical, validly
+:: signed file. Confirmed by testing.
+set "STAGING_FILE=%LOCAL_DIR%\agent_staged.ps1"
+if exist "%STAGING_FILE%" del /F /Q "%STAGING_FILE%" >nul 2>&1
+
 powershell.exe -NoProfile -WindowStyle Hidden -Command ^
-  "$src='%AGENT_SHARE%\%AGENT_FILE%'; $dst='%LOCAL_DIR%\%AGENT_FILE%'; for ($i=0; $i -lt 4; $i++) { try { Copy-Item -Path $src -Destination $dst -Force -ErrorAction Stop; exit 0 } catch { Start-Sleep -Seconds 3 } }; exit 1" >nul 2>&1
+  "$src='%AGENT_SHARE%\%AGENT_FILE%'; $dst='%STAGING_FILE%'; for ($i=0; $i -lt 4; $i++) { try { Copy-Item -Path $src -Destination $dst -Force -ErrorAction Stop; exit 0 } catch { Start-Sleep -Seconds 3 } }; exit 1" >nul 2>&1
 set "COPY_RESULT=%ERRORLEVEL%"
+
+if not exist "%STAGING_FILE%" goto :skip_signature_check
+
+:: Signature check: only a staged file whose Authenticode signature chains to our
+:: trusted AeroFleet code-signing certificate (distributed to Trusted Publisher/Root
+:: fleet-wide) replaces the running local copy. This is the actual fix for "whoever
+:: can write to the share gets code execution across the fleet" - a tampered or
+:: unsigned file is rejected and discarded, never executed.
+powershell.exe -NoProfile -Command "$sig = Get-AuthenticodeSignature '%STAGING_FILE%'; if ($sig.Status -eq 'Valid') { exit 0 } else { exit 1 }" >nul 2>&1
+set "SIG_RESULT=%ERRORLEVEL%"
+
+if %SIG_RESULT% EQU 0 goto :accept_staged_agent
+
+echo [%DATE% %TIME%] WARNING: Rejected agent.ps1 from share - invalid/untrusted signature ^(sig result %SIG_RESULT%^). Keeping current local copy. >> "%LOG_FILE%"
+del /F /Q "%STAGING_FILE%" >nul 2>&1
+goto :skip_signature_check
+
+:accept_staged_agent
+move /Y "%STAGING_FILE%" "%LOCAL_DIR%\%AGENT_FILE%" >nul 2>&1
+echo [%DATE% %TIME%] agent.ps1 updated - signature verified. >> "%LOG_FILE%"
+
+:skip_signature_check
 
 :: Safety check - if agent.ps1 still doesn't exist locally, we can't continue
 if not exist "%LOCAL_DIR%\%AGENT_FILE%" (

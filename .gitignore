@@ -9,4 +9,6 @@ server_debug.log
 *.key
 non_domain_device_inventory/
 .claude/
+server/certs/
+
 
