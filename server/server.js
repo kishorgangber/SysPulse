@@ -8,6 +8,7 @@ const path = require('path');
 const bcrypt = require('bcryptjs');
 const session = require('express-session');
 const { execFile } = require('child_process');
+const telemetryDb = require('./db');
 
 const CERTS_DIR = path.join(__dirname, 'certs');
 const USERS_FILE = path.join(__dirname, 'users.json');
@@ -347,7 +348,9 @@ app.post('/api/report', requireAgentToken, (req, res) => {
   // Run alert rules to set status & alert_msg
   evaluateStatus(device);
 
+  const previousStatus = devices[deviceId] ? devices[deviceId].status : null;
   devices[deviceId] = device;
+  telemetryDb.queueTelemetry(device); // batched write, not one INSERT per request
 
   // Broadcast update to WebSocket clients
   broadcast({
@@ -360,6 +363,24 @@ app.post('/api/report', requireAgentToken, (req, res) => {
 
 app.get('/api/devices', (req, res) => {
   res.json(Object.values(devices));
+});
+
+// Historical CPU/RAM/disk trend for one device. ?hours=N controls how far back to
+// look (default 24). Transparently sources from raw (fine-grained, last 7 days) or
+// hourly rollups (older) depending on the requested range - see db.js.
+app.get('/api/devices/:hostname/history', (req, res) => {
+  const hostname = (req.params.hostname || '').toUpperCase();
+  if (!devices[hostname]) {
+    return res.status(404).json({ error: 'Unknown device.' });
+  }
+  const hours = Math.max(1, Math.min(24 * 90, parseInt(req.query.hours, 10) || 24));
+  const sinceMs = Date.now() - hours * 60 * 60 * 1000;
+  try {
+    const points = telemetryDb.getHistory(hostname, sinceMs);
+    res.json({ hostname, hours, points });
+  } catch (err) {
+    res.status(500).json({ error: 'Failed to load history: ' + err.message });
+  }
 });
 
 // Restart capability - scoped to devices the dashboard actually knows about (i.e. has
@@ -418,6 +439,31 @@ setInterval(() => {
 
 // Auto-save database to disk every 30 seconds
 setInterval(saveDatabase, 30000);
+
+// Flush batched telemetry writes to the time-series DB every 2 seconds - far cheaper
+// than one SQLite transaction per incoming report at ~120 reports/sec across the fleet.
+setInterval(() => {
+  try {
+    telemetryDb.flushPending();
+  } catch (err) {
+    console.error('Telemetry flush failed:', err.message);
+  }
+}, 2000);
+
+// Roll raw telemetry into hourly aggregates and prune raw data past retention.
+// Runs on startup (catches up after downtime) and then every hour.
+function runRollup() {
+  try {
+    const result = telemetryDb.rollupAndPrune();
+    if (result.rolledUpHours > 0 || result.prunedRawRows > 0) {
+      console.log(`Telemetry rollup: ${result.rolledUpHours} hourly buckets updated, ${result.prunedRawRows} raw rows pruned.`);
+    }
+  } catch (err) {
+    console.error('Telemetry rollup failed:', err.message);
+  }
+}
+setTimeout(runRollup, 30000); // let the fleet report in for a bit before the first pass
+setInterval(runRollup, 60 * 60 * 1000);
 
 // WebSocket Connections handler - shared by both the primary (WSS) and legacy (WS) listeners
 function handleWsConnection(ws) {

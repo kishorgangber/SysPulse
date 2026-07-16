@@ -11,6 +11,7 @@ let sortBy = 'hostname';
 let selectedDeviceId = null;
 let ws = null;
 let currentUser = null;
+let trendRangeHours = 1;
 
 // Non-domain devices tab state
 let mainTab = 'fleet'; // 'fleet' | 'nondomain'
@@ -338,8 +339,87 @@ function selectDevice(id) {
     drawerPlaceholder.classList.add('hidden');
     drawerMain.classList.remove('hidden');
     updateDrawerDetails(dev);
+    fetchAndRenderTrend(id);
   }
 }
+
+// ---------------------------------------------------------------
+// Historical Trend Chart
+// ---------------------------------------------------------------
+
+async function fetchAndRenderTrend(hostname) {
+  const svg = document.getElementById('trend-chart');
+  const emptyMsg = document.getElementById('trend-empty-msg');
+  try {
+    const res = await fetch(`/api/devices/${encodeURIComponent(hostname)}/history?hours=${trendRangeHours}`);
+    if (!res.ok) { renderTrendChart([]); return; }
+    const data = await res.json();
+    renderTrendChart(data.points || []);
+  } catch (err) {
+    console.error('Failed to load trend history:', err);
+    renderTrendChart([]);
+  }
+}
+
+function renderTrendChart(points) {
+  const svg = document.getElementById('trend-chart');
+  const emptyMsg = document.getElementById('trend-empty-msg');
+  svg.innerHTML = '';
+
+  if (!points || points.length < 2) {
+    emptyMsg.classList.remove('hidden');
+    return;
+  }
+  emptyMsg.classList.add('hidden');
+
+  const W = 400, H = 140, PAD = 6;
+  const minTs = points[0].ts, maxTs = points[points.length - 1].ts;
+  const tsRange = Math.max(1, maxTs - minTs);
+
+  const xFor = (ts) => PAD + ((ts - minTs) / tsRange) * (W - PAD * 2);
+  const yFor = (val) => H - PAD - (Math.max(0, Math.min(100, val || 0)) / 100) * (H - PAD * 2);
+
+  function buildPath(key) {
+    return points
+      .filter(p => p[key] !== null && p[key] !== undefined)
+      .map((p, i) => `${i === 0 ? 'M' : 'L'} ${xFor(p.ts).toFixed(1)} ${yFor(p[key]).toFixed(1)}`)
+      .join(' ');
+  }
+
+  const ns = 'http://www.w3.org/2000/svg';
+  // Baseline grid lines (25/50/75%)
+  [25, 50, 75].forEach(pct => {
+    const line = document.createElementNS(ns, 'line');
+    line.setAttribute('x1', PAD); line.setAttribute('x2', W - PAD);
+    line.setAttribute('y1', yFor(pct)); line.setAttribute('y2', yFor(pct));
+    line.setAttribute('stroke', 'rgba(255,255,255,0.06)');
+    line.setAttribute('stroke-width', '1');
+    svg.appendChild(line);
+  });
+
+  const cpuPath = document.createElementNS(ns, 'path');
+  cpuPath.setAttribute('d', buildPath('cpu_usage'));
+  cpuPath.setAttribute('fill', 'none');
+  cpuPath.setAttribute('stroke', 'var(--primary)');
+  cpuPath.setAttribute('stroke-width', '2');
+  svg.appendChild(cpuPath);
+
+  const ramPath = document.createElementNS(ns, 'path');
+  ramPath.setAttribute('d', buildPath('ram_percent'));
+  ramPath.setAttribute('fill', 'none');
+  ramPath.setAttribute('stroke', 'var(--status-warning)');
+  ramPath.setAttribute('stroke-width', '2');
+  svg.appendChild(ramPath);
+}
+
+document.getElementById('trend-range-pills').querySelectorAll('.pill').forEach(pill => {
+  pill.addEventListener('click', () => {
+    document.getElementById('trend-range-pills').querySelectorAll('.pill').forEach(p => p.classList.remove('active'));
+    pill.classList.add('active');
+    trendRangeHours = parseInt(pill.dataset.hours, 10);
+    if (selectedDeviceId) fetchAndRenderTrend(selectedDeviceId);
+  });
+});
 
 // Update Drawer Info
 function updateDrawerDetails(dev) {

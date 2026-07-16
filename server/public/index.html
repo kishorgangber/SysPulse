@@ -244,6 +244,25 @@
             </div>
           </div>
 
+          <!-- Historical Trend -->
+          <div class="detail-section">
+            <h3>Historical Trend</h3>
+            <div class="trend-range-pills" id="trend-range-pills">
+              <button class="pill active" data-hours="1">1h</button>
+              <button class="pill" data-hours="24">24h</button>
+              <button class="pill" data-hours="168">7d</button>
+              <button class="pill" data-hours="720">30d</button>
+            </div>
+            <div class="trend-chart-wrapper">
+              <svg id="trend-chart" viewBox="0 0 400 140" preserveAspectRatio="none"></svg>
+              <div class="trend-legend">
+                <span class="trend-legend-item"><span class="trend-swatch cpu"></span>CPU %</span>
+                <span class="trend-legend-item"><span class="trend-swatch ram"></span>RAM %</span>
+              </div>
+              <div class="trend-empty-msg hidden" id="trend-empty-msg">No historical data yet for this range.</div>
+            </div>
+          </div>
+
           <!-- RAM Breakdown -->
           <div class="detail-section">
             <h3>Memory Specifications</h3>

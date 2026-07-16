@@ -414,6 +414,74 @@ body {
   border-color: var(--status-critical);
 }
 
+/* Historical Trend chart */
+.trend-range-pills {
+  display: flex;
+  gap: 6px;
+  margin-bottom: 10px;
+}
+
+.trend-range-pills .pill {
+  background: rgba(30, 41, 59, 0.3);
+  border: 1px solid var(--border-color);
+  color: var(--text-secondary);
+  padding: 4px 10px;
+  border-radius: 6px;
+  font-size: 11px;
+  cursor: pointer;
+}
+
+.trend-range-pills .pill.active {
+  background: var(--primary);
+  border-color: var(--primary);
+  color: #fff;
+}
+
+.trend-chart-wrapper {
+  background: rgba(255, 255, 255, 0.02);
+  border: 1px solid var(--border-color);
+  border-radius: 10px;
+  padding: 10px;
+  position: relative;
+}
+
+#trend-chart {
+  width: 100%;
+  height: 140px;
+  display: block;
+}
+
+.trend-legend {
+  display: flex;
+  gap: 16px;
+  margin-top: 6px;
+  font-size: 11px;
+  color: var(--text-secondary);
+}
+
+.trend-legend-item {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.trend-swatch {
+  width: 10px;
+  height: 3px;
+  border-radius: 2px;
+  display: inline-block;
+}
+
+.trend-swatch.cpu { background: var(--primary); }
+.trend-swatch.ram { background: var(--status-warning); }
+
+.trend-empty-msg {
+  text-align: center;
+  color: var(--text-muted);
+  font-size: 12px;
+  padding: 30px 0;
+}
+
 /* Controls & Filters Bar */
 .controls-bar {
   display: flex;
