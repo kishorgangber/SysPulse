@@ -14,5 +14,6 @@ server/telemetry_history.db
 server/telemetry_history.db-*
 server/users.json
 server/session_secret.txt
+server/alerts_config.json
 
 

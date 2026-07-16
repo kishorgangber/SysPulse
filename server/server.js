@@ -9,6 +9,7 @@ const bcrypt = require('bcryptjs');
 const session = require('express-session');
 const { execFile } = require('child_process');
 const telemetryDb = require('./db');
+const alerts = require('./alerts');
 
 const CERTS_DIR = path.join(__dirname, 'certs');
 const USERS_FILE = path.join(__dirname, 'users.json');
@@ -352,6 +353,12 @@ app.post('/api/report', requireAgentToken, (req, res) => {
   devices[deviceId] = device;
   telemetryDb.queueTelemetry(device); // batched write, not one INSERT per request
 
+  // Alert on transition INTO critical (not continuously while it stays critical).
+  // Fire-and-forget - never let alert dispatch delay or fail the agent's response.
+  if (previousStatus !== 'critical' && device.status === 'critical') {
+    alerts.notifyStatusChange(device, 'critical').catch(() => {});
+  }
+
   // Broadcast update to WebSocket clients
   broadcast({
     type: isNew ? 'new-device' : 'update',
@@ -380,6 +387,31 @@ app.get('/api/devices/:hostname/history', (req, res) => {
     res.json({ hostname, hours, points });
   } catch (err) {
     res.status(500).json({ error: 'Failed to load history: ' + err.message });
+  }
+});
+
+// Alert configuration status (redacted - never returns the SMTP password) and a
+// test-dispatch endpoint so real SMTP/webhook setup can be verified without
+// waiting for an actual device to go critical/offline.
+app.get('/api/alerts/config', requireRole('admin'), (req, res) => {
+  const config = alerts.loadConfig();
+  res.json({
+    email: { enabled: !!config.email?.enabled, smtpHost: config.email?.smtpHost || null, to: config.email?.to || [] },
+    webhook: { enabled: !!config.webhook?.enabled, type: config.webhook?.type || null, urlConfigured: !!config.webhook?.url },
+    cooldownMinutes: config.cooldownMinutes ?? 10
+  });
+});
+
+app.post('/api/alerts/test', requireRole('admin'), async (req, res) => {
+  const fakeDevice = {
+    hostname: 'TEST-ALERT', ip_address: '0.0.0.0',
+    status: 'critical', alert_msg: 'This is a test alert triggered manually from the dashboard.'
+  };
+  try {
+    const result = await alerts.sendTestAlert(fakeDevice, 'critical');
+    res.json({ success: true, result });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
   }
 });
 
@@ -428,6 +460,7 @@ setInterval(() => {
       dev.status = 'offline';
       dev.alert_msg = 'Offline: No telemetry received recently';
       updated = true;
+      alerts.notifyStatusChange(dev, 'offline').catch(() => {});
     }
   }
 
