@@ -10,5 +10,7 @@ server_debug.log
 non_domain_device_inventory/
 .claude/
 server/certs/
+server/users.json
+server/session_secret.txt
 
 

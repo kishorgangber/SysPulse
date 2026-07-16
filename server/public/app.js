@@ -10,6 +10,7 @@ let searchQuery = '';
 let sortBy = 'hostname';
 let selectedDeviceId = null;
 let ws = null;
+let currentUser = null;
 
 // Non-domain devices tab state
 let mainTab = 'fleet'; // 'fleet' | 'nondomain'
@@ -788,7 +789,64 @@ detailRestartBtn.addEventListener('click', async () => {
   detailRestartBtn.textContent = 'Restart Now';
 });
 
+// ---------------------------------------------------------------
+// Current User / Session
+// ---------------------------------------------------------------
+
+async function loadCurrentUser() {
+  try {
+    const res = await fetch('/api/me');
+    if (!res.ok) { window.location.href = '/login.html'; return; }
+    const data = await res.json();
+    currentUser = data.user;
+    document.getElementById('current-user-name').textContent = currentUser.displayName || currentUser.username;
+    document.getElementById('current-user-role').textContent = currentUser.role;
+
+    // Viewers are read-only - the restart action isn't for them.
+    const restartBox = document.querySelector('.restart-action-box');
+    if (currentUser.role === 'viewer' && restartBox) {
+      restartBox.style.display = 'none';
+    }
+
+    if (sessionStorage.getItem('mustChangePassword') === '1') {
+      promptPasswordChange();
+    }
+  } catch (err) {
+    console.error('Failed to load current user:', err);
+  }
+}
+
+async function promptPasswordChange() {
+  const current = prompt('Your password must be changed before continuing.\n\nEnter your CURRENT password:');
+  if (current === null) return;
+  const next = prompt('Enter a NEW password (at least 8 characters):');
+  if (next === null) return;
+  try {
+    const res = await fetch('/api/change-password', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ currentPassword: current, newPassword: next })
+    });
+    const data = await res.json();
+    if (res.ok && data.success) {
+      sessionStorage.removeItem('mustChangePassword');
+      alert('Password updated successfully.');
+    } else {
+      alert(data.error || 'Password change failed.');
+      promptPasswordChange();
+    }
+  } catch (err) {
+    alert('Request failed: ' + err.message);
+  }
+}
+
+document.getElementById('logout-btn').addEventListener('click', async () => {
+  try { await fetch('/api/logout', { method: 'POST' }); } catch (err) {}
+  window.location.href = '/login.html';
+});
+
 // Run Initializer
+loadCurrentUser();
 connectWebSocket();
 
 // Event Delegation for Nodes Grid clicks

@@ -374,6 +374,46 @@ body {
 .restart-card-status.success { color: var(--status-online); }
 .restart-card-status.error { color: var(--status-critical); }
 
+/* Current user / logout badge */
+.user-badge {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 12px;
+  background: rgba(0, 0, 0, 0.2);
+  border: 1px solid var(--border-color);
+  border-radius: 30px;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--text-secondary);
+}
+
+.user-role-pill {
+  background: rgba(99, 102, 241, 0.15);
+  color: var(--primary);
+  padding: 2px 8px;
+  border-radius: 10px;
+  font-size: 10px;
+  font-weight: 700;
+  text-transform: uppercase;
+}
+
+.user-badge button {
+  background: none;
+  border: 1px solid var(--border-color);
+  color: var(--text-secondary);
+  padding: 4px 10px;
+  border-radius: 8px;
+  font-size: 11px;
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+
+.user-badge button:hover {
+  color: var(--status-critical);
+  border-color: var(--status-critical);
+}
+
 /* Controls & Filters Bar */
 .controls-bar {
   display: flex;

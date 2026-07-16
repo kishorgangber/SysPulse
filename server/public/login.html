@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>AeroFleet | Sign In</title>
+  <link rel="stylesheet" href="style.css?v=1.0">
+  <style>
+    body { display: flex; align-items: center; justify-content: center; height: 100vh; }
+    .login-box {
+      background: rgba(17, 24, 39, 0.6);
+      backdrop-filter: blur(12px);
+      border: 1px solid var(--border-color);
+      border-radius: 16px;
+      padding: 40px;
+      width: 340px;
+      display: flex;
+      flex-direction: column;
+      gap: 16px;
+    }
+    .login-box h1 {
+      font-family: var(--font-display);
+      font-size: 20px;
+      font-weight: 800;
+      letter-spacing: 2px;
+      background: linear-gradient(135deg, #a5b4fc, #6366f1);
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+      text-align: center;
+      margin-bottom: 8px;
+    }
+    .login-box input {
+      background: rgba(0, 0, 0, 0.25);
+      border: 1px solid var(--border-color);
+      border-radius: 10px;
+      padding: 10px 14px;
+      color: var(--text-primary);
+      font-size: 14px;
+    }
+    .login-box input:focus { outline: none; border-color: var(--primary); }
+    .login-box button {
+      background: var(--primary);
+      border: none;
+      border-radius: 10px;
+      padding: 10px 14px;
+      color: #fff;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .login-box button:hover { background: var(--primary-hover); }
+    .login-error { color: var(--status-critical); font-size: 12px; min-height: 14px; text-align: center; }
+  </style>
+</head>
+<body>
+  <form class="login-box" id="login-form">
+    <h1>AEROFLEET</h1>
+    <input type="text" id="username" placeholder="Username" autocomplete="username" required>
+    <input type="password" id="password" placeholder="Password" autocomplete="current-password" required>
+    <div class="login-error" id="login-error"></div>
+    <button type="submit">Sign In</button>
+  </form>
+  <script src="login.js"></script>
+</body>
+</html>

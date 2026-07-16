@@ -5,9 +5,13 @@ const WebSocket = require('ws');
 const cors = require('cors');
 const fs = require('fs');
 const path = require('path');
+const bcrypt = require('bcryptjs');
+const session = require('express-session');
 const { execFile } = require('child_process');
 
 const CERTS_DIR = path.join(__dirname, 'certs');
+const USERS_FILE = path.join(__dirname, 'users.json');
+const SESSION_SECRET = fs.readFileSync(path.join(__dirname, 'session_secret.txt'), 'utf8').trim();
 const app = express();
 
 // Primary transport is HTTPS/WSS. A legacy plain-HTTP listener runs alongside it,
@@ -20,8 +24,14 @@ const tlsOptions = {
 };
 const server = https.createServer(tlsOptions, app);
 const legacyServer = http.createServer(app);
-const wss = new WebSocket.Server({ server });
-const legacyWss = new WebSocket.Server({ server: legacyServer });
+
+// WebSocket servers are created with noServer: true and wired to the 'upgrade' event
+// manually below, because the `ws` library normally attaches its own upgrade listener
+// that runs entirely outside Express - a plain app.use(session(...)) would NOT protect
+// the live dashboard feed at all. Session auth is checked explicitly before completing
+// the upgrade so an unauthenticated client can never open the WebSocket.
+const wss = new WebSocket.Server({ noServer: true });
+const legacyWss = new WebSocket.Server({ noServer: true });
 
 // IMPORTANT: every currently-deployed agent across the fleet is hardcoded to
 // http://172.16.47.111:3000 - so port 3000 MUST stay the plain-HTTP legacy listener
@@ -47,7 +57,96 @@ app.use((err, req, res, next) => {
   }
   next();
 });
+
+const sessionMiddleware = session({
+  secret: SESSION_SECRET,
+  resave: false,
+  saveUninitialized: false,
+  cookie: { httpOnly: true, secure: true, sameSite: 'lax', maxAge: 12 * 60 * 60 * 1000 } // 12h
+});
+app.use(sessionMiddleware);
+
+// --- User store (roles: admin, technician, viewer) ---
+function loadUsers() {
+  try {
+    return JSON.parse(fs.readFileSync(USERS_FILE, 'utf8'));
+  } catch (err) {
+    console.error('Failed to load users.json:', err.message);
+    return {};
+  }
+}
+function saveUsers(users) {
+  fs.writeFileSync(USERS_FILE, JSON.stringify(users, null, 2), 'utf8');
+}
+
+// Paths reachable without a session: the login page itself, its assets, the login/logout
+// API, and the agent telemetry endpoint (authenticated separately via bearer token, not
+// a human session).
+const PUBLIC_PATHS = new Set(['/login.html', '/login.js', '/style.css', '/favicon.ico', '/api/login', '/api/report']);
+
+function requireSession(req, res, next) {
+  if (PUBLIC_PATHS.has(req.path)) return next();
+  if (req.session && req.session.user) return next();
+  if (req.path.startsWith('/api/')) {
+    return res.status(401).json({ error: 'Not authenticated. Please log in.' });
+  }
+  return res.redirect('/login.html');
+}
+app.use(requireSession);
+
 app.use(express.static(path.join(__dirname, 'public')));
+
+// Restricts a route to specific roles. Returns 403 (not a redirect) since this only
+// ever applies to API calls made by an already-authenticated session.
+function requireRole(...allowedRoles) {
+  return (req, res, next) => {
+    if (!req.session.user || !allowedRoles.includes(req.session.user.role)) {
+      return res.status(403).json({ error: 'You do not have permission to perform this action.' });
+    }
+    next();
+  };
+}
+
+app.post('/api/login', (req, res) => {
+  const { username, password } = req.body || {};
+  const users = loadUsers();
+  const user = username && users[username.toLowerCase()];
+  if (!user || !bcrypt.compareSync(password || '', user.passwordHash)) {
+    return res.status(401).json({ error: 'Invalid username or password.' });
+  }
+  req.session.user = { username: user.username, role: user.role, displayName: user.displayName };
+  res.json({
+    success: true,
+    user: req.session.user,
+    mustChangePassword: !!user.mustChangePassword
+  });
+});
+
+app.post('/api/logout', (req, res) => {
+  req.session.destroy(() => res.json({ success: true }));
+});
+
+app.get('/api/me', (req, res) => {
+  if (!req.session.user) return res.status(401).json({ error: 'Not authenticated.' });
+  res.json({ user: req.session.user });
+});
+
+app.post('/api/change-password', (req, res) => {
+  if (!req.session.user) return res.status(401).json({ error: 'Not authenticated.' });
+  const { currentPassword, newPassword } = req.body || {};
+  if (!newPassword || newPassword.length < 8) {
+    return res.status(400).json({ error: 'New password must be at least 8 characters.' });
+  }
+  const users = loadUsers();
+  const user = users[req.session.user.username.toLowerCase()];
+  if (!user || !bcrypt.compareSync(currentPassword || '', user.passwordHash)) {
+    return res.status(401).json({ error: 'Current password is incorrect.' });
+  }
+  user.passwordHash = bcrypt.hashSync(newPassword, 10);
+  user.mustChangePassword = false;
+  saveUsers(users);
+  res.json({ success: true });
+});
 
 // In-memory devices store
 let devices = {};
@@ -265,7 +364,7 @@ app.get('/api/devices', (req, res) => {
 
 // Restart capability - scoped to devices the dashboard actually knows about (i.e. has
 // reported telemetry at least once), rather than an open "restart any hostname" endpoint.
-app.post('/api/devices/:hostname/restart', (req, res) => {
+app.post('/api/devices/:hostname/restart', requireRole('admin', 'technician'), (req, res) => {
   const hostname = (req.params.hostname || '').toUpperCase();
   if (!devices[hostname]) {
     return res.status(404).json({ success: false, error: 'Unknown device - it must have reported telemetry at least once.' });
@@ -340,6 +439,26 @@ function handleWsConnection(ws) {
 }
 wss.on('connection', handleWsConnection);
 legacyWss.on('connection', handleWsConnection);
+
+// Manually gate the WebSocket upgrade handshake behind the same session auth used for
+// the rest of the dashboard. Required because `ws` handles the HTTP 'upgrade' event
+// directly on the underlying server, entirely bypassing Express (and therefore
+// app.use(session(...)) would never run for it) unless wired in explicitly like this.
+function handleUpgradeWithAuth(wsServer) {
+  return (request, socket, head) => {
+    sessionMiddleware(request, {}, () => {
+      if (request.session && request.session.user) {
+        wsServer.handleUpgrade(request, socket, head, (ws) => {
+          wsServer.emit('connection', ws, request);
+        });
+      } else {
+        socket.destroy();
+      }
+    });
+  };
+}
+server.on('upgrade', handleUpgradeWithAuth(wss));
+legacyServer.on('upgrade', handleUpgradeWithAuth(legacyWss));
 
 // Start Server
 loadDatabase();
