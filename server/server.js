@@ -1,0 +1,328 @@
+const express = require('express');
+const http = require('http');
+const WebSocket = require('ws');
+const cors = require('cors');
+const fs = require('fs');
+const path = require('path');
+const { execFile } = require('child_process');
+
+const app = express();
+const server = http.createServer(app);
+const wss = new WebSocket.Server({ server });
+
+const PORT = process.env.PORT || 3000;
+const DB_FILE = path.join(__dirname, 'devices_db.json');
+const NON_DOMAIN_FILE = path.join(__dirname, 'non_domain_devices.json');
+const NON_DOMAIN_SCRIPT = path.join(__dirname, 'discover_non_domain.ps1');
+const NON_DOMAIN_REFRESH_MS = 20 * 60 * 1000; // 20 minutes - this is a heavier AD/DHCP query
+const OFFLINE_THRESHOLD_MS = 60 * 1000; // 1 minute - agents report every 5s, so this still allows several missed cycles
+const RESTART_SCRIPT = path.join(__dirname, 'restart_device.ps1');
+
+app.use(cors());
+app.use(express.json());
+// Graceful JSON syntax error handler middleware
+app.use((err, req, res, next) => {
+  if (err instanceof SyntaxError && err.status === 400 && 'body' in err) {
+    return res.status(400).json({ error: 'Invalid JSON payload structure' });
+  }
+  next();
+});
+app.use(express.static(path.join(__dirname, 'public')));
+
+// In-memory devices store
+let devices = {};
+
+// Non-domain device inventory (populated by discover_non_domain.ps1, read-only visibility)
+let nonDomainInventory = { generated_at: null, total: 0, devices: [] };
+let nonDomainScanInProgress = false;
+
+// Load existing database if available
+function loadDatabase() {
+  try {
+    if (fs.existsSync(DB_FILE)) {
+      const raw = fs.readFileSync(DB_FILE, 'utf8');
+      devices = JSON.parse(raw);
+      // Re-evaluate statuses immediately on load to apply new thresholds and bypass rules
+      const now = Date.now();
+      for (const id in devices) {
+        const dev = devices[id];
+        evaluateStatus(dev);
+        if (now - dev.last_seen > OFFLINE_THRESHOLD_MS) {
+          dev.status = 'offline';
+          dev.alert_msg = 'Offline: No telemetry received recently';
+        }
+      }
+      saveDatabase();
+    }
+  } catch (err) {
+    console.error('Failed to load database file, starting clean.', err);
+  }
+}
+
+// Save database to file
+function saveDatabase() {
+  try {
+    fs.writeFileSync(DB_FILE, JSON.stringify(devices, null, 2), 'utf8');
+  } catch (err) {
+    console.error('Failed to save database file.', err);
+  }
+}
+
+// Evaluate device status and potential problems
+function evaluateStatus(device) {
+  let status = 'online';
+  let alerts = [];
+
+  // 1. CPU Usage Check
+  if (device.cpu_usage >= 95) {
+    status = 'critical';
+    alerts.push(`Critical CPU usage: ${device.cpu_usage.toFixed(1)}%`);
+  } else if (device.cpu_usage >= 85) {
+    status = 'warning';
+    alerts.push(`High CPU usage: ${device.cpu_usage.toFixed(1)}%`);
+  }
+
+  // 2. RAM Usage Check
+  if (device.ram_percent >= 90) {
+    status = 'critical';
+    alerts.push(`Critical RAM usage: ${device.ram_percent.toFixed(1)}%`);
+  } else if (device.ram_percent >= 80) {
+    if (status !== 'critical') status = 'warning';
+    alerts.push(`High RAM usage: ${device.ram_percent.toFixed(1)}%`);
+  }
+
+  // 3. Storage check (SSD/HDD drives)
+  if (device.disk_info && Array.isArray(device.disk_info)) {
+    for (const disk of device.disk_info) {
+      if (disk.total <= 1.0) continue; // Skip backup/recovery partitions <= 1GB
+      
+      const freeGB = disk.total - disk.used;
+      const freePercent = 100 - disk.percent;
+      if (freePercent <= 5 || freeGB <= 5) {
+        status = 'critical';
+        alerts.push(`Critical Space on ${disk.drive}: ${freePercent.toFixed(1)}% free (${freeGB.toFixed(1)} GB left)`);
+      } else if (freePercent <= 12 || freeGB <= 12) {
+        if (status !== 'critical') status = 'warning';
+        alerts.push(`Low Space on ${disk.drive}: ${freePercent.toFixed(1)}% free (${freeGB.toFixed(1)} GB left)`);
+      }
+    }
+  }
+
+  // 4. Wi-Fi Status Check
+  if (device.wifi_status === 'Connected' && device.wifi_signal !== null) {
+    if (device.wifi_signal < 15) {
+      if (status !== 'critical') status = 'warning';
+      alerts.push(`Extremely weak Wi-Fi signal: ${device.wifi_signal}%`);
+    }
+  }
+
+  // 5. WHEA Memory hardware degradation check
+  if (device.whea_ram_errors > 0) {
+    status = 'critical';
+    alerts.push(`Predictive RAM Failure: Detected ${device.whea_ram_errors} WHEA memory hardware errors!`);
+  }
+
+  // Preserve offline status logic separately (handled by heartbeat sweep)
+  device.status = status;
+  device.alert_msg = alerts.join(' | ');
+}
+
+// Load a previously-saved non-domain device snapshot, if present, so the dashboard
+// isn't empty immediately after a server restart while waiting for the next scan.
+function loadNonDomainInventory() {
+  try {
+    if (fs.existsSync(NON_DOMAIN_FILE)) {
+      let raw = fs.readFileSync(NON_DOMAIN_FILE, 'utf8');
+      // PowerShell's Out-File -Encoding utf8 prepends a UTF-8 BOM, which
+      // JSON.parse rejects as an unexpected token - strip it if present.
+      if (raw.charCodeAt(0) === 0xFEFF) raw = raw.slice(1);
+      nonDomainInventory = JSON.parse(raw);
+    }
+  } catch (err) {
+    console.error('Failed to load non-domain device snapshot.', err);
+  }
+}
+
+// Runs the read-only PowerShell discovery script (DHCP lease + AD cross-reference),
+// then reloads the JSON snapshot it writes and broadcasts the update.
+function runNonDomainDiscovery() {
+  if (nonDomainScanInProgress) return;
+  if (!fs.existsSync(NON_DOMAIN_SCRIPT)) return;
+
+  nonDomainScanInProgress = true;
+  console.log('Running non-domain device discovery scan...');
+
+  execFile('powershell.exe', [
+    '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', NON_DOMAIN_SCRIPT
+  ], { timeout: 10 * 60 * 1000, maxBuffer: 10 * 1024 * 1024 }, (err, stdout, stderr) => {
+    nonDomainScanInProgress = false;
+    if (err) {
+      console.error('Non-domain discovery scan failed:', stderr || err.message);
+      return;
+    }
+    loadNonDomainInventory();
+    broadcast({ type: 'non-domain-update', inventory: nonDomainInventory });
+    console.log(`Non-domain discovery complete: ${nonDomainInventory.total} devices.`);
+  });
+}
+
+// WebSocket broadcast helper
+function broadcast(message) {
+  const data = JSON.stringify(message);
+  wss.clients.forEach((client) => {
+    if (client.readyState === WebSocket.OPEN) {
+      client.send(data);
+    }
+  });
+}
+
+// API Endpoints
+app.post('/api/report', (req, res) => {
+  const payload = req.body;
+  if (!payload || !payload.hostname) {
+    return res.status(400).json({ error: 'Invalid payload: Hostname is required.' });
+  }
+
+  const deviceId = payload.hostname.toUpperCase();
+  const isNew = !devices[deviceId];
+
+  // Map incoming fields to database structure
+  const device = {
+    id: deviceId,
+    hostname: payload.hostname,
+    ip_address: payload.ip_address || 'N/A',
+    mac_address: payload.mac_address || 'N/A',
+    os_name: payload.os_name || 'Unknown OS',
+    uptime: payload.uptime || 0,
+    cpu_usage: payload.cpu_usage !== undefined ? payload.cpu_usage : 0,
+    ram_total: payload.ram_total !== undefined ? payload.ram_total : 0,
+    ram_used: payload.ram_used !== undefined ? payload.ram_used : 0,
+    ram_percent: payload.ram_percent !== undefined ? payload.ram_percent : 0,
+    wifi_status: payload.wifi_status || 'Disconnected',
+    wifi_signal: payload.wifi_signal !== undefined ? payload.wifi_signal : null,
+    wifi_ssid: payload.wifi_ssid || '',
+    wifi_channel: payload.wifi_channel !== undefined ? payload.wifi_channel : null,
+    wifi_band: payload.wifi_band || '',
+    whea_ram_errors: payload.whea_ram_errors !== undefined ? payload.whea_ram_errors : 0,
+    disk_info: payload.disk_info || [],
+    last_seen: Date.now()
+  };
+
+  // Run alert rules to set status & alert_msg
+  evaluateStatus(device);
+
+  devices[deviceId] = device;
+
+  // Broadcast update to WebSocket clients
+  broadcast({
+    type: isNew ? 'new-device' : 'update',
+    device: device
+  });
+
+  res.status(200).json({ success: true, status: device.status });
+});
+
+app.get('/api/devices', (req, res) => {
+  res.json(Object.values(devices));
+});
+
+// Restart capability - scoped to devices the dashboard actually knows about (i.e. has
+// reported telemetry at least once), rather than an open "restart any hostname" endpoint.
+app.post('/api/devices/:hostname/restart', (req, res) => {
+  const hostname = (req.params.hostname || '').toUpperCase();
+  if (!devices[hostname]) {
+    return res.status(404).json({ success: false, error: 'Unknown device - it must have reported telemetry at least once.' });
+  }
+
+  execFile('powershell.exe', [
+    '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', RESTART_SCRIPT, '-ComputerName', hostname
+  ], { timeout: 60 * 1000 }, (err, stdout, stderr) => {
+    const output = (stdout || '').trim();
+    if (err || !output.startsWith('SUCCESS')) {
+      console.error(`Restart failed for ${hostname}:`, stderr || output || err?.message);
+      return res.status(500).json({ success: false, error: output || stderr || 'Restart command failed.' });
+    }
+    console.log(`Restart scheduled for ${hostname} via dashboard.`);
+    res.json({ success: true, message: output });
+  });
+});
+
+app.get('/api/non-domain-devices', (req, res) => {
+  res.json(nonDomainInventory);
+});
+
+// Manual trigger for an on-demand rescan (e.g. a "Refresh" button in the UI)
+app.post('/api/non-domain-devices/refresh', (req, res) => {
+  if (nonDomainScanInProgress) {
+    return res.status(202).json({ started: false, reason: 'A scan is already in progress.' });
+  }
+  runNonDomainDiscovery();
+  res.status(202).json({ started: true });
+});
+
+// Periodic offline sweep: checks every 3 seconds for devices silent past the threshold
+setInterval(() => {
+  const now = Date.now();
+  let updated = false;
+
+  for (const id in devices) {
+    const dev = devices[id];
+    if (dev.status !== 'offline' && now - dev.last_seen > OFFLINE_THRESHOLD_MS) {
+      dev.status = 'offline';
+      dev.alert_msg = 'Offline: No telemetry received recently';
+      updated = true;
+    }
+  }
+
+  if (updated) {
+    broadcast({ type: 'bulk-update', devices: Object.values(devices) });
+    saveDatabase();
+  }
+}, 3000);
+
+// Auto-save database to disk every 30 seconds
+setInterval(saveDatabase, 30000);
+
+// WebSocket Connections handler
+wss.on('connection', (ws) => {
+  console.log('Dashboard client connected via WebSocket.');
+  
+  // Send current state to newly connected client
+  ws.send(JSON.stringify({
+    type: 'init',
+    devices: Object.values(devices)
+  }));
+  ws.send(JSON.stringify({
+    type: 'non-domain-update',
+    inventory: nonDomainInventory
+  }));
+
+  ws.on('close', () => {
+    console.log('Dashboard client disconnected.');
+  });
+});
+
+// Start Server
+loadDatabase();
+loadNonDomainInventory();
+server.listen(PORT, () => {
+  console.log(`Server listening on http://localhost:${PORT}`);
+});
+
+// Kick off an initial non-domain scan shortly after startup, then repeat periodically.
+// Delayed so it doesn't compete with server startup, and doesn't block it either way
+// since it runs as a detached child process.
+setTimeout(runNonDomainDiscovery, 15000);
+setInterval(runNonDomainDiscovery, NON_DOMAIN_REFRESH_MS);
+
+// Save database on exit
+process.on('SIGINT', () => {
+  console.log('Shutting down server, saving database...');
+  saveDatabase();
+  process.exit(0);
+});
+process.on('SIGTERM', () => {
+  console.log('Shutting down server, saving database...');
+  saveDatabase();
+  process.exit(0);
+});

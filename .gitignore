@@ -1,0 +1,12 @@
+node_modules/
+*.log
+server/devices_db.json
+server/non_domain_devices.json
+server/fleetwide_sync.log
+server_debug.log
+*.pem
+*.pfx
+*.key
+non_domain_device_inventory/
+.claude/
+

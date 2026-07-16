@@ -1,0 +1,404 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>AeroFleet | Enterprise System Monitoring Dashboard</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Outfit:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="style.css?v=1.0.2">
+</head>
+<body>
+  <div class="dashboard-wrapper">
+    <!-- Header -->
+    <header class="main-header">
+      <div class="brand">
+        <div class="logo-icon">
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+            <path d="M12 2L2 7L12 12L22 7L12 2Z" stroke="#4F46E5" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+            <path d="M2 17L12 22L22 17" stroke="#4F46E5" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+            <path d="M2 12L12 17L22 12" stroke="#4F46E5" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>
+        </div>
+        <div class="brand-text">
+          <h1>AEROFLEET</h1>
+          <span class="subtitle">ENTERPRISE DIAGNOSTIC CONSOLE</span>
+        </div>
+      </div>
+
+      <!-- Real-Time Metrics Counters -->
+      <div class="global-counters">
+        <div class="counter-card" id="counter-total">
+          <span class="label">Total Fleet</span>
+          <span class="val">0</span>
+        </div>
+        <div class="counter-card status-online" id="counter-online">
+          <span class="label">Healthy</span>
+          <span class="val">0</span>
+        </div>
+        <div class="counter-card status-warning" id="counter-warning">
+          <span class="label">Warning</span>
+          <span class="val">0</span>
+        </div>
+        <div class="counter-card status-critical" id="counter-critical">
+          <span class="label">Critical</span>
+          <span class="val">0</span>
+        </div>
+        <div class="counter-card status-offline" id="counter-offline">
+          <span class="label">Offline</span>
+          <span class="val">0</span>
+        </div>
+      </div>
+
+      <!-- Connection Status Badge -->
+      <div class="ws-badge connection-lost" id="connection-status">
+        <span class="dot"></span>
+        <span class="status-text">Disconnected</span>
+      </div>
+    </header>
+
+    <!-- Main Tab Switcher: Managed Fleet vs Non-Domain Devices -->
+    <div class="main-tabs">
+      <button class="main-tab-btn active" id="main-tab-fleet">
+        Managed Fleet
+      </button>
+      <button class="main-tab-btn" id="main-tab-nondomain">
+        Non-Domain Devices
+        <span class="tab-count-badge" id="nondomain-count-badge">0</span>
+      </button>
+    </div>
+
+    <!-- ============ MANAGED FLEET VIEW ============ -->
+    <div id="managed-fleet-view">
+
+    <!-- Controls Bar -->
+    <section class="controls-bar">
+      <div class="search-box">
+        <svg class="search-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+          <circle cx="11" cy="11" r="8" stroke="currentColor" stroke-width="2"/>
+          <line x1="21" y1="21" x2="16.65" y2="16.65" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+        </svg>
+        <input type="text" id="search-input" placeholder="Search by Hostname, IP, MAC Address...">
+        <button id="search-clear-btn" class="search-clear-btn" title="Clear search" style="display:none;">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+            <line x1="18" y1="6" x2="6" y2="18" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/>
+            <line x1="6" y1="6" x2="18" y2="18" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/>
+          </svg>
+        </button>
+      </div>
+
+      <div class="filter-pills">
+        <button class="pill active" data-filter="all">All</button>
+        <button class="pill" data-filter="online">Healthy</button>
+        <button class="pill" data-filter="warning">Warning</button>
+        <button class="pill" data-filter="critical">Critical</button>
+        <button class="pill" data-filter="offline">Offline</button>
+      </div>
+
+      <div class="sorting-controls">
+        <label for="sort-select">Sort by:</label>
+        <select id="sort-select">
+          <option value="hostname">Hostname (A-Z)</option>
+          <option value="cpu">CPU Usage (High-Low)</option>
+          <option value="ram">RAM Usage (High-Low)</option>
+          <option value="disk">Disk Usage (High-Low)</option>
+          <option value="last_seen">Recently Active</option>
+        </select>
+      </div>
+
+      <div class="sorting-controls">
+        <label for="problem-select">Diagnostics Filter:</label>
+        <select id="problem-select">
+          <option value="all">Select Option</option>
+          <option value="cpu">High CPU (>=85%)</option>
+          <option value="ram">High RAM (>=80%)</option>
+          <option value="storage">Low Disk Space</option>
+          <option value="whea">WHEA RAM Errors</option>
+          <option value="offline">Offline Devices</option>
+        </select>
+      </div>
+
+      <div class="view-toggle">
+        <button class="toggle-btn active" id="toggle-grid-btn" title="Grid View">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+            <rect x="3" y="3" width="7" height="7" rx="1" stroke="currentColor" stroke-width="2"/>
+            <rect x="14" y="3" width="7" height="7" rx="1" stroke="currentColor" stroke-width="2"/>
+            <rect x="14" y="14" width="7" height="7" rx="1" stroke="currentColor" stroke-width="2"/>
+            <rect x="3" y="14" width="7" height="7" rx="1" stroke="currentColor" stroke-width="2"/>
+          </svg>
+        </button>
+        <button class="toggle-btn" id="toggle-table-btn" title="Table View">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+            <line x1="3" y1="6" x2="21" y2="6" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+            <line x1="3" y1="12" x2="21" y2="12" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+            <line x1="3" y1="18" x2="21" y2="18" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+          </svg>
+        </button>
+      </div>
+    </section>
+
+    <!-- Main Workspace -->
+    <main class="dashboard-body">
+      
+      <!-- Grid/Table Panels -->
+      <div class="content-viewport">
+        <!-- Grid View (Nodes) -->
+        <div class="view-panel" id="grid-view-panel">
+          <div class="grid-container" id="nodes-grid">
+            <!-- Dynamically populated 500 nodes -->
+          </div>
+        </div>
+
+        <!-- Table View -->
+        <div class="view-panel hidden" id="table-view-panel">
+          <div class="table-container">
+            <table class="devices-table" id="devices-table">
+              <thead>
+                <tr>
+                  <th>Status</th>
+                  <th>Hostname</th>
+                  <th>IP Address</th>
+                  <th>OS</th>
+                  <th>CPU Usage</th>
+                  <th>RAM Usage</th>
+                  <th>Disk Usage (C:)</th>
+                  <th>Wifi Signal</th>
+                  <th>Last Seen</th>
+                </tr>
+              </thead>
+              <tbody id="devices-table-body">
+                <!-- Dynamically populated rows -->
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <!-- Detail Drawer (Slide out or right aligned) -->
+      <aside class="detail-drawer" id="detail-drawer">
+        <div class="drawer-header">
+          <div class="title-section">
+            <h2 id="detail-hostname">Select a PC</h2>
+            <span class="device-badge" id="detail-status">No selection</span>
+          </div>
+          <button class="close-drawer-btn" id="close-drawer-btn">&times;</button>
+        </div>
+
+        <div class="drawer-content" id="drawer-content-placeholder">
+          <div class="placeholder-msg">
+            <svg width="64" height="64" viewBox="0 0 24 24" fill="none" stroke="#2D3748" stroke-width="1.5">
+              <rect x="2" y="3" width="20" height="14" rx="2" stroke-linecap="round"/>
+              <line x1="8" y1="21" x2="16" y2="21" />
+              <line x1="12" y1="17" x2="12" y2="21" />
+            </svg>
+            <p>Click on any PC node in the grid or row in the table to display full diagnostics and health recommendation details.</p>
+          </div>
+        </div>
+
+        <div class="drawer-content hidden" id="drawer-content-main">
+          <!-- Diagnostics & Health Alerts Alert Box -->
+          <div class="alert-box" id="detail-alert-box">
+            <div class="alert-header">
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/>
+                <line x1="12" y1="9" x2="12" y2="13"/>
+                <line x1="12" y1="17" x2="12.01" y2="17"/>
+              </svg>
+              <span>SYSTEM DIAGNOSTIC ANOMALY</span>
+            </div>
+            <div class="alert-body" id="detail-alert-text">
+              No anomalies detected. System is running stably.
+            </div>
+          </div>
+
+          <!-- Gauges Section -->
+          <div class="metrics-gauges">
+            <div class="gauge-card">
+              <div class="gauge-ring-container">
+                <svg class="gauge-ring" viewBox="0 0 120 120">
+                  <circle class="ring-bg" cx="60" cy="60" r="50"/>
+                  <circle class="ring-val" id="cpu-gauge" cx="60" cy="60" r="50" stroke-dasharray="314" stroke-dashoffset="314"/>
+                </svg>
+                <div class="gauge-percentage" id="cpu-gauge-text">0%</div>
+              </div>
+              <div class="gauge-label">CPU Usage</div>
+            </div>
+
+            <div class="gauge-card">
+              <div class="gauge-ring-container">
+                <svg class="gauge-ring" viewBox="0 0 120 120">
+                  <circle class="ring-bg" cx="60" cy="60" r="50"/>
+                  <circle class="ring-val" id="ram-gauge" cx="60" cy="60" r="50" stroke-dasharray="314" stroke-dashoffset="314"/>
+                </svg>
+                <div class="gauge-percentage" id="ram-gauge-text">0%</div>
+              </div>
+              <div class="gauge-label">RAM (Memory)</div>
+            </div>
+          </div>
+
+          <!-- RAM Breakdown -->
+          <div class="detail-section">
+            <h3>Memory Specifications</h3>
+            <div class="spec-bar-wrapper">
+              <div class="spec-row">
+                <span>Memory Allocation:</span>
+                <span id="detail-ram-usage-text">0.0 GB / 0.0 GB</span>
+              </div>
+              <div class="progress-bar-container">
+                <div class="progress-bar" id="detail-ram-bar" style="width: 0%"></div>
+              </div>
+              <div class="spec-row" style="margin-top: 10px;">
+                <span>WHEA Memory Hardware Errors:</span>
+                <span id="detail-whea-errors" style="font-weight: bold;">0</span>
+              </div>
+            </div>
+          </div>
+
+          <!-- Storage Details -->
+          <div class="detail-section">
+            <h3>Storage Health (Drives)</h3>
+            <div class="drives-list" id="detail-drives-list">
+              <!-- Dynamically populated progress bars for disk drives -->
+            </div>
+          </div>
+
+          <!-- Wi-Fi Status Section -->
+          <div class="detail-section">
+            <h3>Network & Connectivity</h3>
+            <div class="wifi-stats">
+              <div class="wifi-row">
+                <span class="wifi-label">SSID Network:</span>
+                <span class="wifi-value" id="detail-wifi-ssid">Corporate_Secure</span>
+              </div>
+
+              <div class="wifi-row">
+                <span class="wifi-label">Wi-Fi Channel:</span>
+                <span class="wifi-value" id="detail-wifi-channel">-</span>
+              </div>
+              <div class="wifi-row">
+                <span class="wifi-label">Signal Strength:</span>
+                <span class="wifi-value" id="detail-wifi-signal">85%</span>
+              </div>
+              <div class="wifi-signal-bar">
+                <div class="wifi-signal-fill" id="detail-wifi-signal-bar" style="width: 85%"></div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Technical Specs Metadata -->
+          <div class="detail-section">
+            <h3>Hardware Metadata</h3>
+            <table class="specs-table">
+              <tr>
+                <td>IP Address</td>
+                <td id="detail-ip">192.168.1.10</td>
+              </tr>
+              <tr>
+                <td>MAC Address</td>
+                <td id="detail-mac">00:0A:95:9D:68:16</td>
+              </tr>
+              <tr>
+                <td>Operating System</td>
+                <td id="detail-os">Windows 11 Enterprise</td>
+              </tr>
+              <tr>
+                <td>Uptime Status</td>
+                <td id="detail-uptime">5 hrs 24 mins</td>
+              </tr>
+              <tr>
+                <td>Last Report Time</td>
+                <td id="detail-last-seen">Just Now</td>
+              </tr>
+            </table>
+          </div>
+
+          <!-- AI Diagnostic Recommendation -->
+          <div class="recommendation-card" id="detail-recommendation-card">
+            <h4 class="rec-title">FLEET RECOMMENDATION Engine</h4>
+            <p id="detail-recommendation-text">PC diagnostics are healthy. No preventive maintenance actions are currently required.</p>
+          </div>
+
+          <!-- Remote Actions -->
+          <div class="detail-section">
+            <h3>Remote Actions</h3>
+            <div class="restart-action-box">
+              <div>
+                <div class="restart-action-title">Restart this PC</div>
+                <div class="restart-action-desc">60-second on-screen warning is shown to the signed-in user before reboot.</div>
+              </div>
+              <button class="restart-btn" id="detail-restart-btn">Restart Now</button>
+            </div>
+            <div class="restart-card-status" id="detail-restart-status"></div>
+          </div>
+        </div>
+      </aside>
+    </main>
+
+    </div>
+    <!-- ============ END MANAGED FLEET VIEW ============ -->
+
+    <!-- ============ NON-DOMAIN DEVICES VIEW ============ -->
+    <div id="non-domain-view" class="hidden">
+
+      <section class="controls-bar">
+        <div class="search-box">
+          <svg class="search-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+            <circle cx="11" cy="11" r="8" stroke="currentColor" stroke-width="2"/>
+            <line x1="21" y1="21" x2="16.65" y2="16.65" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+          </svg>
+          <input type="text" id="nondomain-search-input" placeholder="Search by Hostname, IP, MAC Address...">
+          <button id="nondomain-search-clear-btn" class="search-clear-btn" title="Clear search" style="display:none;">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+              <line x1="18" y1="6" x2="6" y2="18" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/>
+              <line x1="6" y1="6" x2="18" y2="18" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/>
+            </svg>
+          </button>
+        </div>
+
+        <div class="filter-pills" id="nondomain-filter-pills">
+          <button class="pill active" data-category="all">All</button>
+          <button class="pill" data-category="company">Likely Company-Owned</button>
+          <button class="pill" data-category="other">Other / Personal</button>
+        </div>
+
+        <button class="refresh-btn" id="nondomain-refresh-btn" title="Re-scan now">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+            <path d="M21 12a9 9 0 1 1-2.64-6.36" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+            <polyline points="21 3 21 9 15 9" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+          </svg>
+          Rescan
+        </button>
+      </section>
+
+      <div class="nondomain-info-banner">
+        <strong>Visibility only.</strong> These devices are seen on the corporate Wi-Fi (SSID <code>KG</code> / <code>KG_2.4</code>) via DHCP lease records but are not domain-joined, so the AeroFleet agent is not installed and no telemetry is collected. "Likely company-owned" devices match your fleet's hostname naming convention and are good candidates to review for domain-joining.
+        <span class="nondomain-scan-meta">Last scanned: <span id="nondomain-last-scan">Never</span></span>
+      </div>
+
+      <div class="content-viewport">
+        <div class="table-container">
+          <table class="devices-table" id="nondomain-table">
+            <thead>
+              <tr>
+                <th>Category</th>
+                <th>Hostname</th>
+                <th>IP Address</th>
+                <th>MAC Address</th>
+                <th>DHCP Lease Expiry</th>
+              </tr>
+            </thead>
+            <tbody id="nondomain-table-body">
+              <!-- Dynamically populated -->
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+    </div>
+    <!-- ============ END NON-DOMAIN DEVICES VIEW ============ -->
+
+  </div>
+  <script src="app.js?v=1.1.0"></script>
+</body>
+</html>
