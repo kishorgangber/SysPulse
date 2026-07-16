@@ -36,6 +36,7 @@ const NON_DOMAIN_SCRIPT = path.join(__dirname, 'discover_non_domain.ps1');
 const NON_DOMAIN_REFRESH_MS = 20 * 60 * 1000; // 20 minutes - this is a heavier AD/DHCP query
 const OFFLINE_THRESHOLD_MS = 60 * 1000; // 1 minute - agents report every 5s, so this still allows several missed cycles
 const RESTART_SCRIPT = path.join(__dirname, 'restart_device.ps1');
+const API_TOKEN = fs.readFileSync(path.join(CERTS_DIR, 'api_token.txt'), 'utf8').trim();
 
 app.use(cors());
 app.use(express.json());
@@ -198,8 +199,22 @@ function broadcast(message) {
   });
 }
 
+// Bearer-token check for agent telemetry. Only enforced on the new HTTPS transport
+// (req.secure) - the legacy plain-HTTP listener stays open during migration since
+// old, not-yet-updated agents don't have a token to send. Remove the req.secure
+// bypass once every device is migrated and the legacy listener is retired.
+function requireAgentToken(req, res, next) {
+  if (!req.secure) return next(); // legacy path, unauthenticated during migration
+  const auth = req.headers.authorization || '';
+  const token = auth.startsWith('Bearer ') ? auth.slice(7) : null;
+  if (token !== API_TOKEN) {
+    return res.status(401).json({ error: 'Missing or invalid authentication token.' });
+  }
+  next();
+}
+
 // API Endpoints
-app.post('/api/report', (req, res) => {
+app.post('/api/report', requireAgentToken, (req, res) => {
   const payload = req.body;
   if (!payload || !payload.hostname) {
     return res.status(400).json({ error: 'Invalid payload: Hostname is required.' });

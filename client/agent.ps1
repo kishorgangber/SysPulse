@@ -4,9 +4,27 @@
 # Works out-of-the-box on all Windows domain computers.
 # ============================================================
 
-$ServerURL = "http://172.16.47.111:3000/api/report"
+$ServerURL = "https://172.16.47.111:3443/api/report"
 $IntervalSec = 5
 $HeartbeatFile = "C:\AeroFleet\heartbeat.txt"
+
+# Shared bearer token, authenticates this agent to the server over TLS. Protected by
+# two things: it only reaches real machines via the code-signed agent distribution
+# channel (see launch_agent.bat's signature check), and travels encrypted in transit.
+$ApiToken = "***REMOVED-EXPOSED-AGENT-TOKEN***"
+
+# Pinned server TLS certificate thumbprint - the agent trusts this SPECIFIC self-signed
+# certificate and rejects anything else, including a validly-issued cert from a
+# different source. This is real pinning, not a blanket "ignore all SSL errors" bypass,
+# so a man-in-the-middle presenting any other certificate is refused.
+$PinnedCertThumbprint = "D28D820454058129DF8225022CA1B915FBE48517"
+
+[System.Net.ServicePointManager]::SecurityProtocol = [System.Net.SecurityProtocolType]::Tls12
+$certValidationCallback = {
+    param($sender, $cert, $chain, $sslPolicyErrors)
+    return $cert.GetCertHashString() -eq $PinnedCertThumbprint
+}.GetNewClosure()
+[System.Net.ServicePointManager]::ServerCertificateValidationCallback = $certValidationCallback
 
 Write-Host "AeroFleet PowerShell Agent Started. Reporting to $ServerURL every $IntervalSec seconds."
 
@@ -169,7 +187,7 @@ while ($true) {
         $json = ConvertTo-Json $payload -Depth 4
         
         # 10. Post Payload
-        $headers = @{ "Content-Type" = "application/json" }
+        $headers = @{ "Content-Type" = "application/json"; "Authorization" = "Bearer $ApiToken" }
         Invoke-RestMethod -Uri $ServerURL -Method Post -Body $json -Headers $headers -TimeoutSec 10 | Out-Null
         Write-Host "[$((Get-Date).ToString('yyyy-MM-dd HH:mm:ss'))] Telemetry sent successfully." -ForegroundColor Green
     }
@@ -184,12 +202,11 @@ while ($true) {
 
     Start-Sleep -Seconds $IntervalSec
 }
-
 # SIG # Begin signature block
 # MIIGEAYJKoZIhvcNAQcCoIIGATCCBf0CAQExDzANBglghkgBZQMEAgEFADB5Bgor
 # BgEEAYI3AgEEoGswaTA0BgorBgEEAYI3AgEeMCYCAwEAAAQQH8w7YFlLCE63JNLG
-# KX7zUQIBAAIBAAIBAAIBAAIBADAxMA0GCWCGSAFlAwQCAQUABCDsg1wIybh7Ld3X
-# uQ6kQ5X9qeCgXRJVur7ujzkgNHHFLaCCA1wwggNYMIICQKADAgECAhBNs6ZaLKPA
+# KX7zUQIBAAIBAAIBAAIBAAIBADAxMA0GCWCGSAFlAwQCAQUABCCY0SS+c8x3myB/
+# o1RIV8JzpOY7QAx3njNwC8qas5MbZ6CCA1wwggNYMIICQKADAgECAhBNs6ZaLKPA
 # gkEaihEv6qknMA0GCSqGSIb3DQEBCwUAMEQxCzAJBgNVBAYTAklOMRQwEgYDVQQK
 # DAtLRyBJbnRlcm5hbDEfMB0GA1UEAwwWQWVyb0ZsZWV0IENvZGUgU2lnbmluZzAe
 # Fw0yNjA3MTYxMDQ3NTRaFw0zMTA3MTYxMDU3NTNaMEQxCzAJBgNVBAYTAklOMRQw
@@ -212,11 +229,11 @@ while ($true) {
 # ZSBTaWduaW5nAhBNs6ZaLKPAgkEaihEv6qknMA0GCWCGSAFlAwQCAQUAoIGEMBgG
 # CisGAQQBgjcCAQwxCjAIoAKAAKECgAAwGQYJKoZIhvcNAQkDMQwGCisGAQQBgjcC
 # AQQwHAYKKwYBBAGCNwIBCzEOMAwGCisGAQQBgjcCARUwLwYJKoZIhvcNAQkEMSIE
-# IFgQtaxFUXfwQ7Xggby3ByhSo2gap5grmNlYI+8VUAXmMA0GCSqGSIb3DQEBAQUA
-# BIIBAINLZ9Jl5J+B7mrafwcTiIG6xkkFcYt/Ei9XTZAObXM6T04n5GzQa7RhjuJp
-# 84ajoXh1q5D4dCU9wAEO8VUnY3m0faVoVzzcAgHoo1xg4/8QAbiyrBoTnv+WKQ3E
-# LjX46IsykQ1jM0JF21NxgFQ74geHLInJzt7zR/hwxxCcb7jFK4PjlZESL4iYnRyT
-# d5Rm+vJ/vKKonYJE0CPeNb6HpxIVUrY3HSTnCX7+RQqUoH13tgvUZhbF57HFvP7/
-# 8z4mL8vREXOskYoslxg6imSx9gOOG59gu2RJYx/WeEkkgnON1/Q/CCDnbq1qRVqE
-# APLTrw+HtLwbnDm0Mof/WVBze30=
+# ICdTJTljy+p58kL7a0NJCiLNHy2OG/Pt+kZDivgoXu8UMA0GCSqGSIb3DQEBAQUA
+# BIIBAJWQCWNAuvvmTzmY9Xjr5jJCqUNdQWt6ltBAkLJPoOhADzOV2WkuZEBIzc6r
+# 0vUREY4qrrHuRBEHIzrlqt3wogBjd2XFCKAf+4WBM93+m/SY1+/W7HfIPfjHjM4D
+# n3FQn6u79TmGrKeRcnQASVTxKycLWUMppNrOyxkdjzPBKUyJYRklE+Ly/a+lbdDw
+# 3SnAFIaD0i5ivwnd29gJGXFH+xCw0hDbzKY8kG61BDCymeQ6vdXbFVVbh0QNAjeT
+# EDYumhFpH2McYRJgpWGCb8mBkj1CiakYJMfvRdc86NI7T62yQwZd51jh5zblclQV
+# H8y2eyxkE+s8iaYmprTw/dS4t1s=
 # SIG # End signature block
