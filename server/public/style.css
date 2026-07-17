@@ -374,6 +374,130 @@ body {
 .restart-card-status.success { color: var(--status-online); }
 .restart-card-status.error { color: var(--status-critical); }
 
+/* Phase 3: additional remote-action boxes stack with a gap, and the
+   input-based ones (kill process, run script) need their own layout */
+.restart-action-box + .restart-action-box {
+  margin-top: 10px;
+}
+
+.action-input-group {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+
+.action-input-group input,
+.action-input-group select {
+  background: rgba(0, 0, 0, 0.25);
+  border: 1px solid var(--border-color);
+  color: var(--text-primary);
+  padding: 9px 12px;
+  border-radius: 8px;
+  font-size: 12px;
+  font-family: var(--font-body);
+}
+
+.action-input-group input {
+  width: 140px;
+}
+
+.action-btn {
+  white-space: nowrap;
+}
+
+/* Predictive Early-Warning panel (A9) */
+.predictions-content {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.prediction-row {
+  background: rgba(255, 255, 255, 0.02);
+  border: 1px solid var(--border-color);
+  border-radius: 8px;
+  padding: 10px 12px;
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+
+.prediction-row strong {
+  color: var(--text-primary);
+}
+
+.prediction-row.actionable {
+  background: rgba(245, 158, 11, 0.08);
+  border-color: rgba(245, 158, 11, 0.35);
+  color: var(--text-primary);
+}
+
+/* Reports & Audit admin view (A8/A9/A10) */
+.admin-columns {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 20px;
+  margin-bottom: 20px;
+}
+
+.admin-panel {
+  background: var(--bg-sidebar);
+  border: 1px solid var(--border-color);
+  border-radius: 14px;
+  padding: 20px;
+}
+
+.admin-panel-wide {
+  width: 100%;
+}
+
+.admin-panel-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 14px;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.admin-panel-header h3 {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--text-primary);
+  font-family: var(--font-display);
+}
+
+.admin-panel-actions {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+
+.admin-panel-actions select,
+.admin-panel-actions input {
+  background: rgba(0, 0, 0, 0.25);
+  border: 1px solid var(--border-color);
+  color: var(--text-primary);
+  padding: 8px 12px;
+  border-radius: 8px;
+  font-size: 12px;
+  font-family: var(--font-body);
+}
+
+.admin-panel-status {
+  font-size: 11px;
+  min-height: 14px;
+  margin-bottom: 10px;
+}
+
+.admin-panel-status.success { color: var(--status-online); }
+.admin-panel-status.error { color: var(--status-critical); }
+
+@media (max-width: 1024px) {
+  .admin-columns {
+    grid-template-columns: 1fr;
+  }
+}
+
 /* Current user / logout badge */
 .user-badge {
   display: flex;
@@ -729,7 +853,8 @@ body {
    before these got wrapped in their own tab containers. */
 #managed-fleet-view,
 #non-domain-view,
-#restart-view {
+#restart-view,
+#admin-view {
   display: flex;
   flex-direction: column;
   flex: 1;

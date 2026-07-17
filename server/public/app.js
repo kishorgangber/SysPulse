@@ -22,6 +22,8 @@ let nonDomainCategoryFilter = 'all'; // 'all' | 'company' | 'other'
 // DOM Elements
 const mainTabFleetBtn = document.getElementById('main-tab-fleet');
 const mainTabNonDomainBtn = document.getElementById('main-tab-nondomain');
+const mainTabAdminBtn = document.getElementById('main-tab-admin');
+const adminView = document.getElementById('admin-view');
 const nonDomainCountBadge = document.getElementById('nondomain-count-badge');
 const managedFleetView = document.getElementById('managed-fleet-view');
 const nonDomainView = document.getElementById('non-domain-view');
@@ -341,6 +343,7 @@ function selectDevice(id) {
     updateDrawerDetails(dev);
     fetchAndRenderTrend(id);
     fetchAndRenderInventory(id);
+    fetchAndRenderPredictions(id);
   }
 }
 
@@ -787,8 +790,15 @@ function switchMainTab(tab) {
   mainTab = tab;
   mainTabFleetBtn.classList.toggle('active', tab === 'fleet');
   mainTabNonDomainBtn.classList.toggle('active', tab === 'nondomain');
+  mainTabAdminBtn.classList.toggle('active', tab === 'admin');
   managedFleetView.classList.toggle('hidden', tab !== 'fleet');
   nonDomainView.classList.toggle('hidden', tab !== 'nondomain');
+  adminView.classList.toggle('hidden', tab !== 'admin');
+  if (tab === 'admin') {
+    fetchReportsList();
+    fetchPredictionsSummary();
+    fetchAuditLog();
+  }
 }
 
 function getFilteredNonDomainDevices() {
@@ -868,6 +878,7 @@ async function fetchNonDomainInventory() {
 
 mainTabFleetBtn.addEventListener('click', () => switchMainTab('fleet'));
 mainTabNonDomainBtn.addEventListener('click', () => switchMainTab('nondomain'));
+mainTabAdminBtn.addEventListener('click', () => switchMainTab('admin'));
 
 nonDomainSearchInput.addEventListener('input', (e) => {
   nonDomainSearchQuery = e.target.value;
@@ -1021,10 +1032,14 @@ async function loadCurrentUser() {
     document.getElementById('current-user-name').textContent = currentUser.displayName || currentUser.username;
     document.getElementById('current-user-role').textContent = currentUser.role;
 
-    // Viewers are read-only - the restart action isn't for them.
-    const restartBox = document.querySelector('.restart-action-box');
-    if (currentUser.role === 'viewer' && restartBox) {
-      restartBox.style.display = 'none';
+    // Viewers are read-only - none of the remote actions are for them.
+    if (currentUser.role === 'viewer') {
+      document.querySelectorAll('.restart-action-box').forEach(el => { el.style.display = 'none'; });
+    }
+
+    // Reports & Audit tab is admin-only.
+    if (currentUser.role === 'admin') {
+      mainTabAdminBtn.classList.remove('hidden');
     }
 
     if (sessionStorage.getItem('mustChangePassword') === '1') {
@@ -1056,6 +1071,210 @@ async function promptPasswordChange() {
     }
   } catch (err) {
     alert('Request failed: ' + err.message);
+  }
+}
+
+// ---------------------------------------------------------------
+// Predictive Early-Warning (A9)
+// ---------------------------------------------------------------
+
+async function fetchAndRenderPredictions(hostname) {
+  const contentEl = document.getElementById('predictions-content');
+  try {
+    const res = await fetch(`/api/devices/${encodeURIComponent(hostname)}/predictions`);
+    if (!res.ok) {
+      contentEl.innerHTML = `<p class="inventory-empty">No predictions computed yet for this device.</p>`;
+      return;
+    }
+    const pred = await res.json();
+    const rows = [];
+    if (pred.disk) {
+      const cls = pred.disk.actionable ? 'prediction-row actionable' : 'prediction-row';
+      rows.push(`<div class="${cls}"><strong>Disk:</strong> ${pred.disk.currentPercent}% used, trending +${pred.disk.percentPerDay}%/day - projected full in ~${pred.disk.daysUntilFull} days.</div>`);
+    }
+    if (pred.ram) {
+      const cls = pred.ram.actionable ? 'prediction-row actionable' : 'prediction-row';
+      rows.push(`<div class="${cls}"><strong>RAM:</strong> ${pred.ram.currentPercent}% avg, trending +${pred.ram.percentPerDay}%/day${pred.ram.actionable ? ' - chronically high and still climbing.' : '.'}</div>`);
+    }
+    if (pred.whea) {
+      const cls = pred.whea.accelerating ? 'prediction-row actionable' : 'prediction-row';
+      rows.push(`<div class="${cls}"><strong>WHEA errors:</strong> ${pred.whea.firstSeenCount} -&gt; ${pred.whea.currentCount} over the tracked window${pred.whea.accelerating ? ' (increasing).' : '.'}</div>`);
+    }
+    contentEl.innerHTML = rows.length > 0 ? rows.join('') : `<p class="inventory-empty">No trend signal yet - needs more history.</p>`;
+  } catch (err) {
+    console.error('Failed to load predictions:', err);
+    contentEl.innerHTML = `<p class="inventory-empty">Failed to load predictions.</p>`;
+  }
+}
+
+// ---------------------------------------------------------------
+// Remote Actions (A10): clear temp, kill process, run approved script
+// ---------------------------------------------------------------
+
+async function runRemoteAction(action, param) {
+  const hostname = selectedDeviceId;
+  if (!hostname) return;
+  const statusEl = document.getElementById('detail-action-status');
+  statusEl.className = 'restart-card-status';
+  statusEl.textContent = 'Running...';
+
+  try {
+    const res = await fetch(`/api/devices/${encodeURIComponent(hostname)}/actions`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action, param })
+    });
+    const data = await res.json();
+    if (res.ok && data.success) {
+      statusEl.className = 'restart-card-status success';
+      statusEl.textContent = data.message || 'Action completed.';
+    } else {
+      statusEl.className = 'restart-card-status error';
+      statusEl.textContent = data.error || 'Action failed.';
+    }
+  } catch (err) {
+    statusEl.className = 'restart-card-status error';
+    statusEl.textContent = 'Request failed: ' + err.message;
+  }
+}
+
+document.getElementById('detail-cleartemp-btn').addEventListener('click', async () => {
+  if (!selectedDeviceId) return;
+  if (!confirm(`Clear temp files on ${selectedDeviceId}?`)) return;
+  await runRemoteAction('clear_temp', null);
+});
+
+document.getElementById('detail-killprocess-btn').addEventListener('click', async () => {
+  if (!selectedDeviceId) return;
+  const proc = document.getElementById('detail-killprocess-input').value.trim();
+  if (!proc) { alert('Enter a process name first.'); return; }
+  if (!confirm(`Stop all instances of "${proc}" on ${selectedDeviceId}?`)) return;
+  await runRemoteAction('kill_process', proc);
+});
+
+document.getElementById('detail-runscript-btn').addEventListener('click', async () => {
+  if (!selectedDeviceId) return;
+  const key = document.getElementById('detail-runscript-select').value;
+  const label = document.getElementById('detail-runscript-select').selectedOptions[0].textContent;
+  if (!confirm(`Run "${label}" on ${selectedDeviceId}?`)) return;
+  await runRemoteAction('run_script', key);
+});
+
+// ---------------------------------------------------------------
+// Admin: Reports (A8), Predictions Summary (A9), Audit Log (A10)
+// ---------------------------------------------------------------
+
+function formatBytes(n) {
+  if (n < 1024) return `${n} B`;
+  if (n < 1024 * 1024) return `${(n / 1024).toFixed(1)} KB`;
+  return `${(n / (1024 * 1024)).toFixed(1)} MB`;
+}
+
+async function fetchReportsList() {
+  const tbody = document.getElementById('reports-table-body');
+  try {
+    const res = await fetch('/api/reports');
+    const list = await res.json();
+    if (!list.length) {
+      tbody.innerHTML = `<tr><td colspan="4" class="inventory-empty">No reports generated yet.</td></tr>`;
+      return;
+    }
+    tbody.innerHTML = list.map(r => `
+      <tr>
+        <td class="text-bold">${escapeHtml(r.filename)}</td>
+        <td>${formatBytes(r.sizeBytes)}</td>
+        <td>${formatTimeAgo(r.createdAt)}</td>
+        <td><a class="refresh-btn" href="/api/reports/${encodeURIComponent(r.filename)}/download">Download</a></td>
+      </tr>
+    `).join('');
+  } catch (err) {
+    tbody.innerHTML = `<tr><td colspan="4" class="inventory-empty">Failed to load reports.</td></tr>`;
+  }
+}
+
+document.getElementById('generate-report-btn').addEventListener('click', async () => {
+  const btn = document.getElementById('generate-report-btn');
+  const statusEl = document.getElementById('report-generate-status');
+  const format = document.getElementById('report-format-select').value;
+  btn.disabled = true;
+  btn.textContent = 'Generating...';
+  statusEl.className = 'admin-panel-status';
+  statusEl.textContent = '';
+  try {
+    const res = await fetch('/api/reports/generate', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ format })
+    });
+    const data = await res.json();
+    if (res.ok && data.success) {
+      statusEl.className = 'admin-panel-status success';
+      statusEl.textContent = `Generated: ${data.files.join(', ')}`;
+      fetchReportsList();
+    } else {
+      statusEl.className = 'admin-panel-status error';
+      statusEl.textContent = data.error || 'Report generation failed.';
+    }
+  } catch (err) {
+    statusEl.className = 'admin-panel-status error';
+    statusEl.textContent = 'Request failed: ' + err.message;
+  }
+  btn.disabled = false;
+  btn.textContent = 'Generate Now';
+});
+
+document.getElementById('predictions-refresh-btn').addEventListener('click', fetchPredictionsSummary);
+
+async function fetchPredictionsSummary() {
+  const tbody = document.getElementById('predictions-summary-table-body');
+  try {
+    const res = await fetch('/api/predictions/summary');
+    const data = await res.json();
+    if (!data.devices || !data.devices.length) {
+      tbody.innerHTML = `<tr><td colspan="4" class="inventory-empty">No devices currently have an actionable predictive finding.</td></tr>`;
+      return;
+    }
+    tbody.innerHTML = data.devices.map(p => `
+      <tr>
+        <td class="text-bold">${escapeHtml(p.hostname)}</td>
+        <td>${p.disk?.actionable ? `~${p.disk.daysUntilFull}d until full` : '-'}</td>
+        <td>${p.ram?.actionable ? `${p.ram.currentPercent}% (+${p.ram.percentPerDay}%/day)` : '-'}</td>
+        <td>${p.whea?.accelerating ? `${p.whea.firstSeenCount} &rarr; ${p.whea.currentCount}` : '-'}</td>
+      </tr>
+    `).join('');
+  } catch (err) {
+    tbody.innerHTML = `<tr><td colspan="4" class="inventory-empty">Failed to load predictions summary.</td></tr>`;
+  }
+}
+
+document.getElementById('audit-refresh-btn').addEventListener('click', () => fetchAuditLog());
+document.getElementById('audit-hostname-filter').addEventListener('keydown', (e) => {
+  if (e.key === 'Enter') fetchAuditLog();
+});
+
+async function fetchAuditLog() {
+  const tbody = document.getElementById('audit-table-body');
+  const hostname = document.getElementById('audit-hostname-filter').value.trim();
+  try {
+    const url = hostname ? `/api/audit-log?hostname=${encodeURIComponent(hostname)}` : '/api/audit-log';
+    const res = await fetch(url);
+    const list = await res.json();
+    if (!list.length) {
+      tbody.innerHTML = `<tr><td colspan="6" class="inventory-empty">No actions logged yet.</td></tr>`;
+      return;
+    }
+    tbody.innerHTML = list.map(entry => `
+      <tr>
+        <td>${formatTimeAgo(entry.ts)}</td>
+        <td>${escapeHtml(entry.username)}</td>
+        <td class="text-bold">${escapeHtml(entry.hostname)}</td>
+        <td>${escapeHtml(entry.action)}</td>
+        <td>${escapeHtml(entry.params_json || '-')}</td>
+        <td>${entry.success ? '<span class="status-badge healthy">OK</span>' : '<span class="status-badge critical">FAILED</span>'} ${escapeHtml(entry.message || '')}</td>
+      </tr>
+    `).join('');
+  } catch (err) {
+    tbody.innerHTML = `<tr><td colspan="6" class="inventory-empty">Failed to load audit log.</td></tr>`;
   }
 }
 

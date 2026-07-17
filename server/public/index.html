@@ -74,6 +74,9 @@
         Non-Domain Devices
         <span class="tab-count-badge" id="nondomain-count-badge">0</span>
       </button>
+      <button class="main-tab-btn hidden" id="main-tab-admin">
+        Reports &amp; Audit
+      </button>
     </div>
 
     <!-- ============ MANAGED FLEET VIEW ============ -->
@@ -360,7 +363,15 @@
             </div>
           </div>
 
-          <!-- Remote Actions -->
+          <!-- Predictive Early-Warning (A9) -->
+          <div class="detail-section">
+            <h3>Predictive Early-Warning</h3>
+            <div id="predictions-content" class="predictions-content">
+              <p class="inventory-empty">No predictions computed yet for this device.</p>
+            </div>
+          </div>
+
+          <!-- Remote Actions (A10) -->
           <div class="detail-section">
             <h3>Remote Actions</h3>
             <div class="restart-action-box">
@@ -371,6 +382,43 @@
               <button class="restart-btn" id="detail-restart-btn">Restart Now</button>
             </div>
             <div class="restart-card-status" id="detail-restart-status"></div>
+
+            <div class="restart-action-box">
+              <div>
+                <div class="restart-action-title">Clear Temp Files</div>
+                <div class="restart-action-desc">Clears C:\Windows\Temp and each user's AppData\Local\Temp folder.</div>
+              </div>
+              <button class="restart-btn action-btn" id="detail-cleartemp-btn" data-action="clear_temp">Clear Now</button>
+            </div>
+
+            <div class="restart-action-box">
+              <div>
+                <div class="restart-action-title">Kill a Process</div>
+                <div class="restart-action-desc">Stop all instances of a process by name (e.g. notepad.exe).</div>
+              </div>
+              <div class="action-input-group">
+                <input type="text" id="detail-killprocess-input" placeholder="process.exe">
+                <button class="restart-btn action-btn" id="detail-killprocess-btn" data-action="kill_process">Stop</button>
+              </div>
+            </div>
+
+            <div class="restart-action-box">
+              <div>
+                <div class="restart-action-title">Run Approved Script</div>
+                <div class="restart-action-desc">A fixed set of maintenance scripts - never arbitrary code.</div>
+              </div>
+              <div class="action-input-group">
+                <select id="detail-runscript-select">
+                  <option value="flush_dns">Flush DNS Cache</option>
+                  <option value="restart_spooler">Restart Print Spooler</option>
+                  <option value="disk_cleanup">Disk Cleanup</option>
+                  <option value="clear_wu_cache">Clear Windows Update Cache</option>
+                </select>
+                <button class="restart-btn action-btn" id="detail-runscript-btn" data-action="run_script">Run</button>
+              </div>
+            </div>
+
+            <div class="restart-card-status" id="detail-action-status"></div>
           </div>
         </div>
       </aside>
@@ -439,7 +487,75 @@
     </div>
     <!-- ============ END NON-DOMAIN DEVICES VIEW ============ -->
 
+    <!-- ============ REPORTS & AUDIT VIEW (admin only) ============ -->
+    <div id="admin-view" class="hidden">
+      <div class="admin-columns">
+        <section class="admin-panel">
+          <div class="admin-panel-header">
+            <h3>Scheduled Management Reports</h3>
+            <div class="admin-panel-actions">
+              <select id="report-format-select">
+                <option value="pdf">PDF</option>
+                <option value="excel">Excel</option>
+                <option value="both">Both</option>
+              </select>
+              <button class="refresh-btn" id="generate-report-btn">Generate Now</button>
+            </div>
+          </div>
+          <div class="admin-panel-status" id="report-generate-status"></div>
+          <div class="table-container">
+            <table class="devices-table" id="reports-table">
+              <thead>
+                <tr><th>File</th><th>Size</th><th>Created</th><th></th></tr>
+              </thead>
+              <tbody id="reports-table-body">
+                <tr><td colspan="4" class="inventory-empty">No reports generated yet.</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+        <section class="admin-panel">
+          <div class="admin-panel-header">
+            <h3>Predictive Early-Warnings (Fleet-Wide)</h3>
+            <button class="refresh-btn" id="predictions-refresh-btn">Refresh</button>
+          </div>
+          <div class="table-container">
+            <table class="devices-table" id="predictions-summary-table">
+              <thead>
+                <tr><th>Hostname</th><th>Disk</th><th>RAM</th><th>WHEA</th></tr>
+              </thead>
+              <tbody id="predictions-summary-table-body">
+                <tr><td colspan="4" class="inventory-empty">Loading...</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+      </div>
+
+      <section class="admin-panel admin-panel-wide">
+        <div class="admin-panel-header">
+          <h3>Audit Log</h3>
+          <div class="admin-panel-actions">
+            <input type="text" id="audit-hostname-filter" placeholder="Filter by hostname...">
+            <button class="refresh-btn" id="audit-refresh-btn">Refresh</button>
+          </div>
+        </div>
+        <div class="table-container">
+          <table class="devices-table" id="audit-table">
+            <thead>
+              <tr><th>Time</th><th>User</th><th>Hostname</th><th>Action</th><th>Params</th><th>Result</th></tr>
+            </thead>
+            <tbody id="audit-table-body">
+              <tr><td colspan="6" class="inventory-empty">No actions logged yet.</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+    </div>
+    <!-- ============ END REPORTS & AUDIT VIEW ============ -->
+
   </div>
-  <script src="app.js?v=1.1.0"></script>
+  <script src="app.js?v=1.2.0"></script>
 </body>
 </html>

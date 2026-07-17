@@ -77,8 +77,18 @@ if %ERRORLEVEL% EQU 0 (
 :: Kill any stale orphan instances before starting fresh
 powershell.exe -Command "Get-CimInstance Win32_Process -Filter 'Name = ''powershell.exe''' -ErrorAction SilentlyContinue | Where-Object { $_.CommandLine -like '*agent.ps1*' } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force }" >nul 2>&1
 
-:: Launch agent.ps1 invisibly in the background
-start "AeroFleet-Agent" /B /LOW powershell.exe -WindowStyle Hidden -ExecutionPolicy Bypass -File "%LOCAL_DIR%\%AGENT_FILE%"
+:: Launch agent.ps1 as its OWN independent scheduled task, not via "start /B" directly.
+:: A "start /B"-spawned child is placed in the SAME job object Task Scheduler assigns
+:: to whatever invoked launch_agent.bat (WatchdogRestart, a remote push, etc). The
+:: instant that caller task's own action process exits, Windows tears down its job
+:: object - killing the still-running detached agent along with it. Confirmed by
+:: testing: agent.ps1 reported exactly once then vanished when launched this way from
+:: a one-shot remote task, but ran indefinitely once given its own independent task.
+set "AGENT_TASK=AeroFleet\AgentProcess"
+schtasks /Query /TN "%AGENT_TASK%" >nul 2>&1
+if %ERRORLEVEL% EQU 0 schtasks /Delete /TN "%AGENT_TASK%" /F >nul 2>&1
+schtasks /Create /TN "%AGENT_TASK%" /TR "powershell.exe -WindowStyle Hidden -ExecutionPolicy Bypass -File \"%LOCAL_DIR%\%AGENT_FILE%\"" /SC ONSTART /RU SYSTEM /RL HIGHEST /F >nul 2>&1
+schtasks /Run /TN "%AGENT_TASK%" >nul 2>&1
 
 echo [%DATE% %TIME%] AeroFleet PowerShell agent launched successfully. >> "%LOG_FILE%"
 

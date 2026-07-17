@@ -10,6 +10,8 @@ const session = require('express-session');
 const { execFile } = require('child_process');
 const telemetryDb = require('./db');
 const alerts = require('./alerts');
+const predictions = require('./predictions');
+const reports = require('./reports');
 
 const CERTS_DIR = path.join(__dirname, 'certs');
 const USERS_FILE = path.join(__dirname, 'users.json');
@@ -48,6 +50,11 @@ const NON_DOMAIN_SCRIPT = path.join(__dirname, 'discover_non_domain.ps1');
 const NON_DOMAIN_REFRESH_MS = 20 * 60 * 1000; // 20 minutes - this is a heavier AD/DHCP query
 const OFFLINE_THRESHOLD_MS = 60 * 1000; // 1 minute - agents report every 5s, so this still allows several missed cycles
 const RESTART_SCRIPT = path.join(__dirname, 'restart_device.ps1');
+const REMOTE_ACTION_SCRIPT = path.join(__dirname, 'remote_action.ps1');
+// A10: fixed allowlist of "approved scripts" the dashboard can trigger via run_script -
+// mirrors the $ApprovedScripts keys inside remote_action.ps1. Kept here too so an
+// invalid key is rejected before we even shell out to PowerShell.
+const APPROVED_SCRIPT_KEYS = new Set(['flush_dns', 'restart_spooler', 'disk_cleanup', 'clear_wu_cache']);
 const API_TOKEN = fs.readFileSync(path.join(CERTS_DIR, 'api_token.txt'), 'utf8').trim();
 
 app.use(cors());
@@ -356,6 +363,7 @@ app.post('/api/report', requireAgentToken, (req, res) => {
   // Alert on transition INTO critical (not continuously while it stays critical).
   // Fire-and-forget - never let alert dispatch delay or fail the agent's response.
   if (previousStatus !== 'critical' && device.status === 'critical') {
+    telemetryDb.logAlertHistory(deviceId, 'critical', device.alert_msg);
     alerts.notifyStatusChange(device, 'critical').catch(() => {});
   }
 
@@ -459,18 +467,115 @@ app.post('/api/devices/:hostname/restart', requireRole('admin', 'technician'), (
   if (!devices[hostname]) {
     return res.status(404).json({ success: false, error: 'Unknown device - it must have reported telemetry at least once.' });
   }
+  const { username, role } = req.session.user;
 
   execFile('powershell.exe', [
     '-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', RESTART_SCRIPT, '-ComputerName', hostname
   ], { timeout: 60 * 1000 }, (err, stdout, stderr) => {
     const output = (stdout || '').trim();
-    if (err || !output.startsWith('SUCCESS')) {
+    const success = !err && output.startsWith('SUCCESS');
+    telemetryDb.logAudit({ username, role, hostname, action: 'restart', success, message: output || stderr || err?.message });
+    if (!success) {
       console.error(`Restart failed for ${hostname}:`, stderr || output || err?.message);
       return res.status(500).json({ success: false, error: output || stderr || 'Restart command failed.' });
     }
     console.log(`Restart scheduled for ${hostname} via dashboard.`);
     res.json({ success: true, message: output });
   });
+});
+
+// A10: remote actions (clear temp, kill process, run an approved maintenance script).
+// Every invocation is audit-logged regardless of outcome. Params are validated here
+// (defense in depth - remote_action.ps1 validates again before touching the target).
+app.post('/api/devices/:hostname/actions', requireRole('admin', 'technician'), (req, res) => {
+  const hostname = (req.params.hostname || '').toUpperCase();
+  if (!devices[hostname]) {
+    return res.status(404).json({ success: false, error: 'Unknown device - it must have reported telemetry at least once.' });
+  }
+  const { username, role } = req.session.user;
+  const { action, param } = req.body || {};
+
+  if (!['clear_temp', 'kill_process', 'run_script'].includes(action)) {
+    return res.status(400).json({ success: false, error: 'Unknown action.' });
+  }
+  if (action === 'kill_process') {
+    if (!param || typeof param !== 'string' || !/^[A-Za-z0-9_\-. ]{1,64}$/.test(param)) {
+      return res.status(400).json({ success: false, error: 'Invalid process name.' });
+    }
+  }
+  if (action === 'run_script') {
+    if (!APPROVED_SCRIPT_KEYS.has(param)) {
+      return res.status(400).json({ success: false, error: 'Unknown approved script.' });
+    }
+  }
+
+  const args = ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', REMOTE_ACTION_SCRIPT, '-ComputerName', hostname, '-Action', action];
+  if (param) args.push('-Param', param);
+
+  execFile('powershell.exe', args, { timeout: 45 * 1000 }, (err, stdout, stderr) => {
+    const output = (stdout || '').trim();
+    const success = !err && output.startsWith('SUCCESS');
+    telemetryDb.logAudit({ username, role, hostname, action, params: param ? { param } : undefined, success, message: output || stderr || err?.message });
+    if (!success) {
+      console.error(`Remote action '${action}' failed for ${hostname}:`, stderr || output || err?.message);
+      return res.status(500).json({ success: false, error: output || stderr || 'Action failed.' });
+    }
+    res.json({ success: true, message: output });
+  });
+});
+
+// Audit log viewer - admin only. ?hostname= filters to one device, ?limit= caps rows.
+app.get('/api/audit-log', requireRole('admin'), (req, res) => {
+  const hostname = req.query.hostname ? req.query.hostname.toUpperCase() : undefined;
+  const limit = parseInt(req.query.limit, 10) || 200;
+  res.json(telemetryDb.getAuditLog({ hostname, limit }));
+});
+
+// A9: predictive early-warning - latest snapshot for one device, or a fleet-wide
+// summary of devices with an actionable finding right now (for a dashboard widget).
+app.get('/api/devices/:hostname/predictions', (req, res) => {
+  const hostname = (req.params.hostname || '').toUpperCase();
+  const pred = telemetryDb.getPredictions(hostname);
+  if (!pred) return res.status(404).json({ error: 'No predictions computed yet for this device.' });
+  res.json(pred);
+});
+
+app.get('/api/predictions/summary', (req, res) => {
+  const all = telemetryDb.getAllPredictions();
+  const actionable = all.filter(p => p.disk?.actionable || p.ram?.actionable || p.whea?.accelerating);
+  res.json({ devicesChecked: all.length, actionableCount: actionable.length, devices: actionable });
+});
+
+// A8: scheduled management reports - list/generate/download, admin only. Filenames
+// are generated server-side (fleet-report-YYYY-MM-DD.ext) and validated against a
+// strict pattern on download to rule out path traversal.
+app.get('/api/reports', requireRole('admin'), (req, res) => {
+  res.json(reports.listReports());
+});
+
+app.post('/api/reports/generate', requireRole('admin'), async (req, res) => {
+  const format = ['pdf', 'excel', 'both'].includes(req.body?.format) ? req.body.format : 'pdf';
+  try {
+    const files = await reports.generateReport(devices, format);
+    res.json({ success: true, files });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+app.get('/api/reports/:filename/download', requireRole('admin'), (req, res) => {
+  const filename = req.params.filename;
+  if (!/^fleet-report-\d{4}-\d{2}-\d{2}\.(pdf|xlsx)$/.test(filename)) {
+    return res.status(400).json({ error: 'Invalid report filename.' });
+  }
+  const filePath = path.join(reports.REPORTS_DIR, filename);
+  if (!fs.existsSync(filePath)) return res.status(404).json({ error: 'Report not found.' });
+  res.download(filePath);
+});
+
+app.get('/api/reports/config', requireRole('admin'), (req, res) => {
+  const config = reports.loadConfig();
+  res.json({ enabled: config.enabled, scheduleHour: config.scheduleHour, format: config.format, emailEnabled: config.emailEnabled, emailToCount: (config.emailTo || []).length });
 });
 
 app.get('/api/non-domain-devices', (req, res) => {
@@ -497,6 +602,7 @@ setInterval(() => {
       dev.status = 'offline';
       dev.alert_msg = 'Offline: No telemetry received recently';
       updated = true;
+      telemetryDb.logAlertHistory(id, 'offline', dev.alert_msg);
       alerts.notifyStatusChange(dev, 'offline').catch(() => {});
     }
   }
@@ -534,6 +640,24 @@ function runRollup() {
 }
 setTimeout(runRollup, 30000); // let the fleet report in for a bit before the first pass
 setInterval(runRollup, 60 * 60 * 1000);
+
+// A9: predictive early-warning - runs after rollup so it reads freshly-updated hourly
+// data, on the same hourly cadence (trends don't meaningfully change faster than that).
+function runPredictions() {
+  predictions.runPredictions(devices)
+    .then(result => {
+      if (result.actionableCount > 0) {
+        console.log(`Predictions: ${result.actionableCount}/${result.devicesChecked} device(s) with an actionable early-warning finding.`);
+      }
+    })
+    .catch(err => console.error('Predictions run failed:', err.message));
+}
+setTimeout(runPredictions, 45000);
+setInterval(runPredictions, 60 * 60 * 1000);
+
+// A8: check once an hour whether it's time for the scheduled report - checkSchedule
+// itself no-ops unless enabled and not already generated today (see reports.js).
+setInterval(() => reports.checkSchedule(devices), 60 * 60 * 1000);
 
 // WebSocket Connections handler - shared by both the primary (WSS) and legacy (WS) listeners
 function handleWsConnection(ws) {

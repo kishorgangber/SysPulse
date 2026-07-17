@@ -1,0 +1,9 @@
+{
+  "_comment": "Copy this file to reports_config.json (gitignored) and adjust. Email delivery reuses the SMTP settings already configured in alerts_config.json - it is not a separate credential set.",
+  "enabled": false,
+  "scheduleHour": 6,
+  "format": "pdf",
+  "_formatOptions": "pdf | excel | both",
+  "emailEnabled": false,
+  "emailTo": ["management@example.com"]
+}
