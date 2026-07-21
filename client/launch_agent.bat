@@ -58,6 +58,17 @@ echo [%DATE% %TIME%] agent.ps1 updated - signature verified. >> "%LOG_FILE%"
 
 :skip_signature_check
 
+:: D3 (gated feature, product owner approved): remote screen view/control's
+:: two supporting scripts get the SAME staging + Authenticode verification
+:: agent.ps1 above already gets - they run as SYSTEM/user-context scripts
+:: capable of real screen capture and input injection, same trust bar as
+:: agent.ps1 itself, so an unsigned or tampered copy on the share must be
+:: rejected the same way. Missing on the share is tolerated (not every
+:: deployment has consented to enabling D3) - only an INVALID SIGNATURE on a
+:: file that IS present gets rejected.
+call :StageAndVerifyFile "remote_session_handler.ps1"
+call :StageAndVerifyFile "remote_session_runner.ps1"
+
 :: Safety check - if agent.ps1 still doesn't exist locally, we can't continue
 if not exist "%LOCAL_DIR%\%AGENT_FILE%" (
     echo [%DATE% %TIME%] ERROR: agent.ps1 not found locally and share unreachable ^(copy result %COPY_RESULT%^). >> "%LOG_FILE%"
@@ -84,24 +95,63 @@ powershell.exe -Command "Get-CimInstance Win32_Process -Filter 'Name = ''powersh
 :: object - killing the still-running detached agent along with it. Confirmed by
 :: testing: agent.ps1 reported exactly once then vanished when launched this way from
 :: a one-shot remote task, but ran indefinitely once given its own independent task.
-set "AGENT_TASK=AeroFleet\AgentProcess"
+set "AGENT_TASK=AeroFleet-AgentProcess"
 schtasks /Query /TN "%AGENT_TASK%" >nul 2>&1
 if %ERRORLEVEL% EQU 0 schtasks /Delete /TN "%AGENT_TASK%" /F >nul 2>&1
 schtasks /Create /TN "%AGENT_TASK%" /TR "powershell.exe -WindowStyle Hidden -ExecutionPolicy Bypass -File \"%LOCAL_DIR%\%AGENT_FILE%\"" /SC ONSTART /RU SYSTEM /RL HIGHEST /F >nul 2>&1
 schtasks /Run /TN "%AGENT_TASK%" >nul 2>&1
 
+:: Clean up old legacy task names if they exist
+schtasks /Query /TN "AeroFleet\MonitoringAgent" >nul 2>&1
+if %ERRORLEVEL% EQU 0 schtasks /Delete /TN "AeroFleet\MonitoringAgent" /F >nul 2>&1
+schtasks /Query /TN "AeroFleet-MonitoringAgent" >nul 2>&1
+if %ERRORLEVEL% EQU 0 schtasks /Delete /TN "AeroFleet-MonitoringAgent" /F >nul 2>&1
+schtasks /Query /TN "AeroFleet\AgentProcess" >nul 2>&1
+if %ERRORLEVEL% EQU 0 schtasks /Delete /TN "AeroFleet\AgentProcess" /F >nul 2>&1
+schtasks /Query /TN "AeroFleet\WatchdogRestart" >nul 2>&1
+if %ERRORLEVEL% EQU 0 schtasks /Delete /TN "AeroFleet\WatchdogRestart" /F >nul 2>&1
+
 echo [%DATE% %TIME%] AeroFleet PowerShell agent launched successfully. >> "%LOG_FILE%"
 
 :register_watchdog
-:: Register a local repeating task (every 5 min) as self-healing watchdog
-:: This ensures the agent restarts even if the GPO boot trigger doesn't repeat
-:: NOTE: literal parentheses are not allowed unescaped in echo text inside this
-:: if-block - cmd.exe's paren-counting parser treats them as nested block
-:: markers and silently aborts the rest of the script. Always use ^( ^) here.
-schtasks /Query /TN "AeroFleet\WatchdogRestart" >nul 2>&1
-if %ERRORLEVEL% NEQ 0 (
-    schtasks /Create /TN "AeroFleet\WatchdogRestart" /SC MINUTE /MO 5 /TR "cmd.exe /c \"%LOCAL_DIR%\launch_agent.bat\"" /RU SYSTEM /RL HIGHEST /F >nul 2>&1
-    echo [%DATE% %TIME%] AeroFleet watchdog task registered - runs every 5 min. >> "%LOG_FILE%"
+:: Register a local repeating task (every 5 min) as self-healing watchdog.
+:: Always delete and recreate the task here to clear any "Running" lockups and apply latest paths.
+schtasks /Query /TN "AeroFleet-WatchdogRestart" >nul 2>&1
+if %ERRORLEVEL% EQU 0 schtasks /Delete /TN "AeroFleet-WatchdogRestart" /F >nul 2>&1
+schtasks /Create /TN "AeroFleet-WatchdogRestart" /SC MINUTE /MO 5 /TR "cmd.exe /c \"%LOCAL_DIR%\launch_agent.bat\"" /RU SYSTEM /RL HIGHEST /F >nul 2>&1
+echo [%DATE% %TIME%] AeroFleet watchdog task registered/refreshed - runs every 5 min. >> "%LOG_FILE%"
+
+exit /b 0
+
+:: ============================================================
+:: D3: stage-copy-then-verify-then-replace for a supporting script, same
+:: discipline as agent.ps1's own update block above. %~1 is the bare filename
+:: (e.g. "remote_session_handler.ps1"), resolved against %AGENT_SHARE% and
+:: %LOCAL_DIR%. A file simply absent from the share is left alone (not every
+:: deployment enables D3); only a file that IS present but fails signature
+:: verification is rejected.
+:: ============================================================
+:StageAndVerifyFile
+setlocal
+set "TARGET_FILE=%~1"
+set "STAGE_PATH=%LOCAL_DIR%\staged_%TARGET_FILE%"
+if exist "%STAGE_PATH%" del /F /Q "%STAGE_PATH%" >nul 2>&1
+
+powershell.exe -NoProfile -WindowStyle Hidden -Command ^
+  "$src='%AGENT_SHARE%\%TARGET_FILE%'; $dst='%STAGE_PATH%'; if (-not (Test-Path $src)) { exit 2 }; for ($i=0; $i -lt 4; $i++) { try { Copy-Item -Path $src -Destination $dst -Force -ErrorAction Stop; exit 0 } catch { Start-Sleep -Seconds 3 } }; exit 1" >nul 2>&1
+set "STAGE_RESULT=%ERRORLEVEL%"
+
+if not exist "%STAGE_PATH%" goto :stagefile_done
+
+powershell.exe -NoProfile -Command "$sig = Get-AuthenticodeSignature '%STAGE_PATH%'; if ($sig.Status -eq 'Valid') { exit 0 } else { exit 1 }" >nul 2>&1
+if %ERRORLEVEL% EQU 0 (
+    move /Y "%STAGE_PATH%" "%LOCAL_DIR%\%TARGET_FILE%" >nul 2>&1
+    echo [%DATE% %TIME%] %TARGET_FILE% updated - signature verified. >> "%LOG_FILE%"
+) else (
+    echo [%DATE% %TIME%] WARNING: Rejected %TARGET_FILE% from share - invalid/untrusted signature. Keeping current local copy if any. >> "%LOG_FILE%"
+    del /F /Q "%STAGE_PATH%" >nul 2>&1
 )
 
+:stagefile_done
+endlocal
 exit /b 0

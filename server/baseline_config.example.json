@@ -1,0 +1,16 @@
+{
+  "_comment": "Copy this file to baseline_config.json (gitignored) and adjust, or edit it from the dashboard's Configuration Baseline panel instead. Ships empty - an empty baseline flags nothing.",
+  "requiredSoftware": [
+    { "name": "Company VPN Client", "matchPattern": "companyvpn" }
+  ],
+  "disallowedSoftware": [
+    { "name": "uTorrent", "matchPattern": "utorrent" },
+    { "name": "TeamViewer", "matchPattern": "teamviewer" }
+  ],
+  "expectedServices": [
+    { "name": "Spooler", "expectedState": "Running" }
+  ],
+  "_expectedServicesComment": "name must match one of agent.ps1's $MonitoredServices entries - drift can only be checked for services the agent is actually reporting on.",
+  "baselineOsBuild": null,
+  "_baselineOsBuildComment": "A substring expected to appear in every device's os_name (e.g. a specific build number) - null disables this check."
+}

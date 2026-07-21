@@ -1,33 +1,117 @@
 /* -------------------------------------------------------------
- * AEROFLEET - Premium Fleet Diagnostics Dashboard Stylesheet
+ * SYSPULSE - K. Girdharlal · System Operations
+ *
+ * Identity: a calm, deep "operations at night" console. Near-black navy
+ * surfaces, a single teal/cyan signature accent (the diamond-facet blue of
+ * the KG identity) used deliberately for the wordmark, active nav and primary
+ * actions - never as a status color, so "healthy" is never confused with
+ * "selected". Status colors (green/amber/red) stay distinct from the accent.
+ * Dark is the default; a contrast-checked light variant is available via the
+ * toggle for brightly-lit floors, styled on its own terms, not an inversion.
+ *
+ * Layout: a fixed left sidebar rail + a translucent topbar over a scrolling
+ * content column, replacing the earlier top-header layout.
  * ------------------------------------------------------------- */
 
-/* Reset & Variables */
-:root {
-  --bg-main: #080c14;
-  --bg-sidebar: rgba(17, 24, 39, 0.75);
-  --bg-card: rgba(30, 41, 59, 0.45);
-  --border-color: rgba(255, 255, 255, 0.08);
-  --text-primary: #f3f4f6;
-  --text-secondary: #9ca3af;
-  --text-muted: #6b7280;
-  
-  --primary: #6366f1;
-  --primary-hover: #4f46e5;
-  --primary-glow: rgba(99, 102, 241, 0.3);
+/* Reset & Variables - DARK is the default theme (SysPulse night palette).
+   :root and [data-theme="dark"] share one palette so every existing
+   `:root[data-theme="dark"] X` override still resolves. */
+:root,
+:root[data-theme="dark"] {
+  --bg-main: #090D15;
+  --bg-sidebar: #0F1522;
+  --bg-card: #0F1522;
+  --bg-card-2: #151D30;
+  /* Recessed surface - inputs, pills, tab buttons: subtly raised panels sit on
+     this one consistent tone rather than several one-off opacities. */
+  --surface-recessed: #151D30;
+  --surface-recessed-hover: #1B2740;
+  --border-color: rgba(158, 178, 209, 0.13);
+  --text-primary: #E9EEF7;
+  --text-secondary: #8B9DBB;
+  --text-muted: #586C8C;
 
-  /* Status Colors */
-  --status-online: #10b981;
-  --status-online-glow: rgba(16, 185, 129, 0.25);
-  --status-warning: #f59e0b;
-  --status-warning-glow: rgba(245, 158, 11, 0.25);
-  --status-critical: #ef4444;
-  --status-critical-glow: rgba(239, 68, 68, 0.35);
-  --status-offline: #4b5563;
-  --status-offline-glow: rgba(75, 85, 99, 0.15);
-  
-  --font-display: 'Outfit', 'Inter', sans-serif;
-  --font-body: 'Inter', sans-serif;
+  /* Signature accent - diamond-facet teal/cyan. Used for the wordmark, active
+     nav, primary actions, links and selected states. Deliberately kept out of
+     the status-color set so brand color and health status never collide.
+     (The --primary* / --accent-2 names are retained so the whole existing
+     stylesheet re-tints from this one place.) */
+  --primary: #02A5C4;
+  --primary-hover: #17BAD9;
+  --primary-glow: rgba(2, 165, 196, 0.28);
+  --accent-2: #4C8DF6;
+  --accent-soft: rgba(2, 165, 196, 0.12);
+  --accent-line: rgba(2, 165, 196, 0.35);
+
+  /* Status Colors - vivid and distinct from the accent, with a brighter glow
+     variant for dots/badges/hover rings. */
+  --status-online: #2FCB6F;
+  --status-online-glow: rgba(47, 203, 111, 0.30);
+  --status-warning: #F0A02E;
+  --status-warning-glow: rgba(240, 160, 46, 0.30);
+  --status-critical: #EF5350;
+  --status-critical-glow: rgba(239, 83, 80, 0.35);
+  --status-offline: #586C8C;
+  --status-offline-glow: rgba(88, 108, 140, 0.18);
+
+  /* Bare RGB triplets (no alpha) so decorative tints - badges, alert boxes,
+     pulse rings - can compose their own opacity via rgba(var(--x-rgb), N). */
+  --status-online-rgb: 47, 203, 111;
+  --status-warning-rgb: 240, 160, 46;
+  --status-critical-rgb: 239, 83, 80;
+
+  --shadow-card: 0 10px 34px rgba(1, 5, 14, 0.55);
+  --radius: 12px;
+
+  --font-display: 'Inter', -apple-system, 'Segoe UI', system-ui, sans-serif;
+  --font-body: 'Inter', -apple-system, 'Segoe UI', system-ui, sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, 'Cascadia Code', 'Consolas', monospace;
+}
+
+/* Light variant - opt-in via the toggle for brightly-lit floors, contrast-
+   checked on its own terms (every text/status color re-verified against THIS
+   background rather than inverted from dark). */
+:root[data-theme="light"] {
+  --bg-main: #F3F5F9;
+  --bg-sidebar: #FFFFFF;
+  --bg-card: #FFFFFF;
+  --bg-card-2: #F6F8FC;
+  --surface-recessed: rgba(18, 30, 52, 0.05);
+  --surface-recessed-hover: rgba(18, 30, 52, 0.09);
+  --border-color: rgba(18, 30, 52, 0.10);
+  --text-primary: #111D33;
+  --text-secondary: #4F6284;
+  --text-muted: #8B9CB8;
+
+  --primary: #037D96;
+  --primary-hover: #026F86;
+  --primary-glow: rgba(3, 125, 150, 0.20);
+  --accent-2: #2563EB;
+  --accent-soft: rgba(3, 125, 150, 0.10);
+  --accent-line: rgba(3, 125, 150, 0.40);
+
+  --status-online: #15803D;
+  --status-online-glow: rgba(34, 197, 94, 0.28);
+  --status-warning: #B45309;
+  --status-warning-glow: rgba(240, 160, 46, 0.28);
+  --status-critical: #DC2626;
+  --status-critical-glow: rgba(239, 83, 80, 0.32);
+  --status-offline: #94A3B8;
+  --status-offline-glow: rgba(148, 163, 184, 0.18);
+
+  --status-online-rgb: 34, 197, 94;
+  --status-warning-rgb: 240, 160, 46;
+  --status-critical-rgb: 239, 83, 80;
+
+  --shadow-card: 0 8px 24px rgba(17, 29, 51, 0.09);
+}
+
+:root[data-theme="dark"] body {
+  background-color: var(--bg-main);
+}
+:root[data-theme="dark"] .node-card {
+  background: rgba(26, 31, 61, 0.6);
+  box-shadow: none;
 }
 
 * {
@@ -40,115 +124,634 @@ body {
   background-color: var(--bg-main);
   color: var(--text-primary);
   font-family: var(--font-body);
-  overflow-x: hidden;
+  overflow: hidden;
+  height: 100vh;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* ============================================================
+   SysPulse shell: fixed sidebar rail + main column (topbar over a
+   scrolling content region). Replaces the earlier top-header layout.
+   ============================================================ */
+.app {
+  display: grid;
+  grid-template-columns: 232px 1fr;
   height: 100vh;
 }
 
-/* Dashboard Wrapper Layout */
+/* ----- Sidebar ----- */
+.side {
+  background: var(--bg-sidebar);
+  border-right: 1px solid var(--border-color);
+  display: flex;
+  flex-direction: column;
+  padding: 20px 12px;
+  gap: 3px;
+  position: relative;
+  z-index: 10;
+}
+.side::after {
+  content: "";
+  position: absolute;
+  top: 0; right: -1px;
+  width: 1px; height: 120px;
+  background: linear-gradient(180deg, var(--accent-line), transparent);
+}
+.brand-logo {
+  padding: 0 6px 16px;
+}
+.brand-logo img {
+  width: 100%;
+  border-radius: 10px;
+  border: 1px solid var(--border-color);
+  display: block;
+  background: #070915;
+}
+.brand-product {
+  margin-top: 10px;
+  padding: 0 4px;
+  font-weight: 700;
+  font-size: 14px;
+  letter-spacing: 0.01em;
+  color: var(--text-primary);
+}
+.brand-product span {
+  display: block;
+  font-size: 9px;
+  color: var(--primary);
+  letter-spacing: 0.2em;
+  text-transform: uppercase;
+  margin-top: 3px;
+  font-weight: 600;
+}
+.side-nav {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  margin-top: 4px;
+}
+.nav-item {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  padding: 9px 12px;
+  border-radius: 9px;
+  color: var(--text-secondary);
+  cursor: pointer;
+  font-size: 13.5px;
+  font-weight: 500;
+  font-family: var(--font-body);
+  transition: background 0.15s, color 0.15s, border-color 0.15s;
+  border: 1px solid transparent;
+  background: none;
+  text-align: left;
+  width: 100%;
+}
+.nav-item:hover {
+  background: var(--surface-recessed);
+  color: var(--text-primary);
+}
+.nav-item.active {
+  background: var(--accent-soft);
+  color: var(--text-primary);
+  border-color: var(--accent-line);
+}
+.nav-item svg {
+  width: 17px;
+  height: 17px;
+  flex: none;
+  color: currentColor;
+}
+.nav-item.active svg { color: var(--primary); }
+.nav-item .nav-label { flex: 1; }
+.nav-item.hidden { display: none; }
+.nav-item .tab-count-badge {
+  margin-left: auto;
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  font-weight: 600;
+  padding: 1px 7px;
+  border-radius: 10px;
+  background: var(--surface-recessed);
+  color: var(--text-secondary);
+}
+.side-foot {
+  margin-top: auto;
+  padding: 14px 12px 4px;
+  border-top: 1px solid var(--border-color);
+  font-size: 11px;
+  color: var(--text-muted);
+  line-height: 1.7;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.side-foot .kg {
+  color: var(--primary);
+  font-size: 9.5px;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  font-weight: 600;
+}
+.side-foot .app-version {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--text-secondary);
+}
+
+/* ----- Main column ----- */
+.main {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  position: relative;
+  min-width: 0;
+}
+.facets {
+  position: absolute;
+  top: 0; left: 0; right: 0;
+  height: 250px;
+  pointer-events: none;
+  z-index: 0;
+  overflow: hidden;
+  -webkit-mask-image: linear-gradient(180deg, #000 30%, transparent);
+  mask-image: linear-gradient(180deg, #000 30%, transparent);
+}
+.facets svg {
+  width: 1600px;
+  height: 250px;
+  animation: facet-drift 80s linear infinite alternate;
+  opacity: 0.7;
+}
+@keyframes facet-drift {
+  from { transform: translateX(0); }
+  to { transform: translateX(-140px); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .facets svg { animation: none; }
+}
+
+/* ----- Topbar ----- */
+.topbar {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 13px 26px;
+  border-bottom: 1px solid var(--border-color);
+  background: color-mix(in srgb, var(--bg-sidebar) 70%, transparent);
+  backdrop-filter: blur(12px);
+  z-index: 5;
+  flex: none;
+}
+.top-right {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+/* ----- Content scroll region ----- */
+.content {
+  flex: 1;
+  overflow-y: auto;
+  padding: 24px 26px 44px;
+  z-index: 1;
+  position: relative;
+  min-height: 0;
+}
+
+/* Legacy alias kept in case any old markup/JS still references it. */
 .dashboard-wrapper {
   display: flex;
   flex-direction: column;
-  height: 100vh;
-  padding: 20px;
-  gap: 20px;
 }
 
-/* Main Header */
-.main-header {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  padding: 16px 24px;
-  background: rgba(17, 24, 39, 0.6);
-  backdrop-filter: blur(12px);
-  border: 1px solid var(--border-color);
-  border-radius: 16px;
-  box-shadow: 0 4px 30px rgba(0, 0, 0, 0.4);
+/* Collapse the sidebar to an icon rail on narrow screens. */
+@media (max-width: 940px) {
+  .app { grid-template-columns: 64px 1fr; }
+  .nav-label, .side-foot, .brand-product { display: none; }
+  .brand-logo { padding: 0 2px 12px; }
+  .nav-item { justify-content: center; }
 }
 
-.brand {
+/* B6 ($10,000 plan): demo-mode banner - deliberately loud (black/amber hazard
+   stripe) so it can never be mistaken for a real, live deployment. */
+.demo-mode-banner {
+  height: 34px;
   display: flex;
   align-items: center;
-  gap: 12px;
+  justify-content: center;
+  background: repeating-linear-gradient(135deg, #F59E0B, #F59E0B 12px, #1F2937 12px, #1F2937 24px);
+  color: #1F2937;
+  font-weight: 700;
+  font-size: 12.5px;
+  letter-spacing: 0.5px;
+  text-shadow: 0 1px 0 rgba(255, 255, 255, 0.35);
 }
 
-.logo-icon {
-  background: rgba(99, 102, 241, 0.1);
-  padding: 8px;
-  border-radius: 10px;
-  border: 1px solid rgba(99, 102, 241, 0.3);
+.demo-mode-banner.hidden {
+  display: none;
+}
+
+body.has-demo-banner .app {
+  height: calc(100vh - 34px);
+}
+
+/* ============================================================
+   C2/C5 ($10,000 plan): license activation & trial mode
+   ============================================================ */
+
+.trial-banner {
+  height: 34px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+  background: rgba(var(--status-warning-rgb), 0.16);
+  border-bottom: 1px solid rgba(var(--status-warning-rgb), 0.35);
+  color: var(--status-warning);
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+.trial-banner.hidden {
+  display: none;
+}
+
+.trial-banner-dismiss {
+  background: none;
+  border: none;
+  color: inherit;
+  font-size: 16px;
+  line-height: 1;
+  cursor: pointer;
+  opacity: 0.7;
+}
+
+.trial-banner-dismiss:hover {
+  opacity: 1;
+}
+
+body.has-trial-banner:not(.has-demo-banner) .app {
+  height: calc(100vh - 34px);
+}
+
+body.has-trial-banner.has-demo-banner .app {
+  height: calc(100vh - 68px);
+}
+
+.license-lockout {
+  position: fixed;
+  inset: 0;
+  z-index: 2000;
+  background: var(--bg-main);
   display: flex;
   align-items: center;
   justify-content: center;
 }
 
-.brand-text h1 {
-  font-family: var(--font-display);
+.license-lockout.hidden {
+  display: none;
+}
+
+.license-lockout-card {
+  width: min(420px, 90vw);
+  background: var(--bg-card);
+  border: 1px solid var(--border-color);
+  border-radius: 14px;
+  box-shadow: 0 20px 60px rgba(15, 23, 42, 0.25);
+  padding: 32px 28px;
+  text-align: center;
+}
+
+.license-lockout-card h2 {
   font-size: 20px;
-  font-weight: 800;
-  letter-spacing: 2px;
-  background: linear-gradient(135deg, #a5b4fc, #6366f1);
-  -webkit-background-clip: text;
-  -webkit-text-fill-color: transparent;
+  color: var(--text-primary);
+  margin-bottom: 10px;
 }
 
-.brand-text .subtitle {
-  font-size: 10px;
+.license-lockout-card p {
+  font-size: 13.5px;
   color: var(--text-secondary);
-  letter-spacing: 3px;
-  font-weight: 500;
-  display: block;
-  margin-top: 2px;
+  line-height: 1.6;
+  margin-bottom: 18px;
 }
 
-/* Global Status Counter Cards */
-.global-counters {
+#license-lockout-admin-form textarea,
+.license-activation-form textarea {
+  width: 100%;
+  background: var(--surface-recessed);
+  border: 1px solid var(--border-color);
+  border-radius: 8px;
+  padding: 10px;
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  color: var(--text-primary);
+  resize: vertical;
+  margin-bottom: 10px;
+}
+
+.license-activation-form {
   display: flex;
-  gap: 16px;
+  flex-direction: column;
+  gap: 8px;
+  max-width: 480px;
+  margin-top: 10px;
+}
+
+/* Main Header */
+/* The former .main-header / .brand / .logo-icon / .brand-text wordmark rules
+   were removed - the brand now lives in the sidebar (.brand-logo /
+   .brand-product) and the tab switcher is the sidebar nav (.nav-item). */
+
+/* KPI row - the fleet status counters, now rendered as cards at the top of the
+   Managed Fleet content (a top accent bar, big mono value, corner sparkline),
+   matching the SysPulse overview mock. Class names/IDs are unchanged so the
+   existing counter + drill-down logic in app.js keeps working. */
+.global-counters {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(158px, 1fr));
+  gap: 14px;
+  margin-bottom: 18px;
 }
 
 .counter-card {
-  background: rgba(30, 41, 59, 0.3);
+  background: var(--bg-card);
   border: 1px solid var(--border-color);
-  border-radius: 12px;
-  padding: 8px 16px;
-  min-width: 90px;
+  border-radius: var(--radius);
+  padding: 15px 16px 13px;
+  position: relative;
+  overflow: hidden;
+  cursor: pointer;
   display: flex;
   flex-direction: column;
-  align-items: center;
-  transition: all 0.3s ease;
+  align-items: flex-start;
+  transition: transform 0.18s, border-color 0.18s, box-shadow 0.18s;
+}
+
+.counter-card::before {
+  content: "";
+  position: absolute;
+  top: 0; left: 0; right: 0;
+  height: 2px;
+  background: linear-gradient(90deg, var(--kpi-c, var(--primary)), transparent 70%);
 }
 
 .counter-card:hover {
   transform: translateY(-2px);
-  background: rgba(30, 41, 59, 0.5);
+  box-shadow: var(--shadow-card);
+  border-color: color-mix(in srgb, var(--kpi-c, var(--primary)) 45%, var(--border-color));
 }
 
 .counter-card .label {
   font-size: 10px;
   text-transform: uppercase;
-  letter-spacing: 1px;
+  letter-spacing: 0.14em;
   color: var(--text-secondary);
-  margin-bottom: 4px;
+  font-weight: 600;
+  margin-bottom: 6px;
 }
 
 .counter-card .val {
-  font-family: var(--font-display);
-  font-size: 20px;
-  font-weight: 700;
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  font-size: 34px;
+  font-weight: 300;
+  letter-spacing: -0.03em;
+  line-height: 1;
 }
 
-.counter-card.status-online { border-left: 3px solid var(--status-online); }
+.counter-card .counter-sparkline {
+  position: absolute;
+  right: 14px;
+  bottom: 12px;
+  width: 68px;
+  height: 24px;
+  opacity: 0.85;
+}
+
+/* Part C 4.5: numeric table columns are right-aligned and tabular, so figures
+   line up in place instead of the whole row jittering as values update. */
+.num-cell {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+/* Per-status accent: drives the top bar (via --kpi-c) and the value color. */
+.counter-card.status-online { --kpi-c: var(--status-online); }
 .counter-card.status-online .val { color: var(--status-online); }
 
-.counter-card.status-warning { border-left: 3px solid var(--status-warning); }
+.counter-card.status-warning { --kpi-c: var(--status-warning); }
 .counter-card.status-warning .val { color: var(--status-warning); }
 
-.counter-card.status-critical { border-left: 3px solid var(--status-critical); }
+.counter-card.status-critical { --kpi-c: var(--status-critical); }
 .counter-card.status-critical .val { color: var(--status-critical); }
 
-.counter-card.status-offline { border-left: 3px solid var(--status-offline); }
+.counter-card.status-offline { --kpi-c: var(--status-offline); }
 .counter-card.status-offline .val { color: var(--text-muted); }
+
+/* Total-fleet card is kept in the DOM (app.js updates it and the header reads
+   the total) but hidden from the KPI row so the visible cards match the mock's
+   four status KPIs. */
+#counter-total { display: none; }
+
+/* KPI card internals: diamond marker + label row, then value, then delta. */
+.counter-top {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.counter-top .label { margin-bottom: 0; }
+.kdia {
+  width: 8px;
+  height: 8px;
+  background: var(--kpi-c, var(--primary));
+  transform: rotate(45deg);
+  border-radius: 1.5px;
+  flex: none;
+}
+.counter-card .val { margin: 9px 0 3px; }
+.counter-delta {
+  font-size: 11.5px;
+  color: var(--text-muted);
+}
+.counter-delta b {
+  color: var(--kpi-c, var(--primary));
+  font-family: var(--font-mono);
+  font-weight: 600;
+}
+
+/* ============================================================
+   Overview page header + mid-row panels (SysPulse "Systems overview")
+   ============================================================ */
+.eyebrow {
+  font-size: 10px;
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
+  font-weight: 600;
+}
+.num {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.02em;
+}
+.page-head {
+  display: flex;
+  align-items: flex-end;
+  gap: 24px;
+  margin-bottom: 20px;
+}
+.page-head-main { margin-right: auto; min-width: 0; }
+.page-eyebrow { color: var(--primary); }
+.page-title {
+  font-size: 24px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  margin-top: 5px;
+  color: var(--text-primary);
+}
+.page-sub {
+  color: var(--text-secondary);
+  font-size: 12.5px;
+  margin-top: 5px;
+}
+.page-sub b {
+  color: var(--text-primary);
+  font-family: var(--font-mono);
+  font-weight: 500;
+}
+.head-stat { text-align: right; flex: none; }
+.head-stat .num { font-size: 19px; font-weight: 300; }
+.head-stat > div:last-child {
+  font-size: 10px;
+  color: var(--text-muted);
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  margin-top: 2px;
+}
+
+.grid-mid {
+  display: grid;
+  grid-template-columns: 1.9fr 1fr 1.15fr;
+  gap: 14px;
+  margin-bottom: 16px;
+}
+@media (max-width: 1180px) {
+  .grid-mid { grid-template-columns: 1fr; }
+}
+.grid-mid > .grid-panel { margin-bottom: 0; }
+
+.panel {
+  background: var(--bg-card);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius);
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+.panel-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 13px 16px;
+  border-bottom: 1px solid var(--border-color);
+}
+.panel-title { font-size: 13px; font-weight: 600; color: var(--text-primary); }
+.panel-sub { font-size: 11px; color: var(--text-muted); margin-top: 1px; }
+.panel-body { padding: 14px 16px; flex: 1; }
+.export-btn {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--text-secondary);
+  background: var(--surface-recessed);
+  border: 1px solid var(--border-color);
+  border-radius: 7px;
+  padding: 5px 10px;
+  cursor: pointer;
+  transition: color 0.15s, border-color 0.15s;
+  white-space: nowrap;
+}
+.export-btn:hover {
+  color: var(--status-online);
+  border-color: rgba(var(--status-online-rgb), 0.4);
+}
+
+/* By-block donut + legend */
+.by-block-body { display: flex; gap: 16px; align-items: center; }
+.donut-legend { display: flex; flex-direction: column; gap: 8px; flex: 1; min-width: 0; }
+.donut-legend .leg-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+.donut-legend .leg-item .num { margin-left: auto; color: var(--text-primary); }
+.donut-legend .leg-swatch {
+  width: 8px; height: 8px;
+  transform: rotate(45deg);
+  border-radius: 2px;
+  flex: none;
+}
+
+/* Overview idle-assets mini list */
+.overview-idle-body { padding-top: 6px; }
+.overview-idle-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 2px;
+  border-bottom: 1px solid var(--border-color);
+  font-size: 12.5px;
+}
+.overview-idle-row:last-child { border-bottom: none; }
+.overview-idle-host { font-family: var(--font-mono); font-size: 12px; color: var(--text-primary); }
+.overview-idle-loc { color: var(--text-muted); font-size: 11px; margin-top: 1px; }
+.overview-idle-badge {
+  margin-left: auto;
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  padding: 3px 8px;
+  border-radius: 6px;
+  background: var(--status-warning-glow);
+  color: var(--status-warning);
+  font-weight: 600;
+  white-space: nowrap;
+}
+.overview-idle-badge.hot { background: var(--status-critical-glow); color: var(--status-critical); }
+.overview-idle-empty { color: var(--text-muted); font-size: 12px; padding: 8px 2px; }
+
+/* Topbar live-clock heartbeat */
+.pulse-wrap {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 12px;
+  color: var(--text-secondary);
+}
+.pulse {
+  width: 8px; height: 8px;
+  border-radius: 50%;
+  background: var(--status-online);
+  animation: breathe 2.4s ease-out infinite;
+  flex: none;
+}
+@keyframes breathe {
+  0% { box-shadow: 0 0 0 0 rgba(var(--status-online-rgb), 0.45); }
+  70% { box-shadow: 0 0 0 8px rgba(var(--status-online-rgb), 0); }
+  100% { box-shadow: 0 0 0 0 rgba(var(--status-online-rgb), 0); }
+}
+@media (prefers-reduced-motion: reduce) { .pulse { animation: none; } }
+
+/* Sidebar divider + footer meta lines */
+.nav-divider { height: 1px; background: var(--border-color); margin: 8px 12px; }
+.side-foot-line { display: block; }
+.side-foot-line b { color: var(--text-secondary); font-family: var(--font-mono); font-weight: 500; }
 
 /* WebSocket Connection Status Badge */
 .ws-badge {
@@ -156,7 +759,7 @@ body {
   align-items: center;
   gap: 8px;
   padding: 6px 12px;
-  background: rgba(0, 0, 0, 0.2);
+  background: var(--surface-recessed);
   border: 1px solid var(--border-color);
   border-radius: 30px;
   font-size: 11px;
@@ -181,39 +784,10 @@ body {
   animation: pulse-red 1.5s infinite;
 }
 
-/* Main Tab Switcher (Managed Fleet vs Non-Domain Devices) */
-.main-tabs {
-  display: flex;
-  gap: 8px;
-}
-
-.main-tab-btn {
-  background: rgba(17, 24, 39, 0.4);
-  border: 1px solid var(--border-color);
-  color: var(--text-secondary);
-  padding: 10px 20px;
-  border-radius: 10px;
-  font-size: 13px;
-  font-weight: 600;
-  font-family: var(--font-display);
-  cursor: pointer;
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  transition: all 0.2s ease;
-}
-
-.main-tab-btn:hover {
-  color: var(--text-primary);
-  background: rgba(30, 41, 59, 0.5);
-}
-
-.main-tab-btn.active {
-  background: rgba(99, 102, 241, 0.15);
-  border-color: rgba(99, 102, 241, 0.4);
-  color: var(--text-primary);
-  box-shadow: 0 0 10px var(--primary-glow);
-}
+/* The Managed-Fleet / Non-Domain / Reports tab switcher is now the sidebar
+   nav; its buttons still carry .main-tab-btn (so app.js can toggle active /
+   hidden) but are visually styled entirely by .nav-item above. The old pill
+   styling here has been removed so it can't override the sidebar look. */
 
 .tab-count-badge {
   background: var(--primary);
@@ -231,8 +805,8 @@ body {
   display: flex;
   align-items: center;
   gap: 6px;
-  background: rgba(99, 102, 241, 0.1);
-  border: 1px solid rgba(99, 102, 241, 0.3);
+  background: rgba(79, 70, 229, 0.1);
+  border: 1px solid rgba(79, 70, 229, 0.3);
   color: var(--primary);
   padding: 8px 16px;
   border-radius: 10px;
@@ -244,7 +818,7 @@ body {
 }
 
 .refresh-btn:hover {
-  background: rgba(99, 102, 241, 0.2);
+  background: rgba(79, 70, 229, 0.2);
 }
 
 .refresh-btn.scanning {
@@ -263,8 +837,8 @@ body {
 
 /* Non-domain devices info banner */
 .nondomain-info-banner {
-  background: rgba(99, 102, 241, 0.06);
-  border: 1px solid rgba(99, 102, 241, 0.2);
+  background: rgba(79, 70, 229, 0.06);
+  border: 1px solid rgba(79, 70, 229, 0.2);
   border-radius: 12px;
   padding: 12px 20px;
   font-size: 12px;
@@ -310,9 +884,9 @@ body {
 }
 
 .category-badge.company {
-  background: rgba(99, 102, 241, 0.12);
+  background: rgba(79, 70, 229, 0.12);
   color: var(--primary);
-  border: 1px solid rgba(99, 102, 241, 0.3);
+  border: 1px solid rgba(79, 70, 229, 0.3);
 }
 
 .category-badge.other {
@@ -321,88 +895,135 @@ body {
   border: 1px solid rgba(107, 114, 128, 0.25);
 }
 
-/* Per-device Restart action (in the detail drawer) */
+/* Per-device Remote Actions Cards (in detail drawer) */
 .restart-action-box {
-  background: rgba(255, 255, 255, 0.02);
+  background: var(--surface-recessed);
   border: 1px solid var(--border-color);
   border-radius: 10px;
-  padding: 14px;
+  padding: 14px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  transition: border-color 0.2s ease, box-shadow 0.2s ease;
+}
+
+.restart-action-box:hover {
+  border-color: rgba(158, 178, 209, 0.25);
+}
+
+.restart-action-header {
   display: flex;
   justify-content: space-between;
   align-items: center;
   gap: 12px;
+  width: 100%;
 }
 
 .restart-action-title {
   font-size: 13px;
-  font-weight: 600;
+  font-weight: 700;
   color: var(--text-primary);
+  letter-spacing: -0.01em;
 }
 
 .restart-action-desc {
   font-size: 11px;
   color: var(--text-muted);
-  margin-top: 2px;
+  line-height: 1.45;
+  margin-top: 1px;
+  width: 100%;
 }
 
+/* Controls row (dropdowns, inputs, buttons) */
+.action-input-group {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  width: 100%;
+  margin-top: 6px;
+}
+
+.action-input-group input,
+.action-input-group select {
+  flex: 1;
+  min-width: 0;
+  background: var(--bg-main);
+  border: 1px solid var(--border-color);
+  color: var(--text-primary);
+  padding: 8px 12px;
+  border-radius: 8px;
+  font-size: 12px;
+  font-family: var(--font-body);
+  height: 36px;
+  outline: none;
+  transition: border-color 0.2s ease;
+}
+
+.action-input-group input:focus,
+.action-input-group select:focus {
+  border-color: var(--primary);
+}
+
+/* Button variants */
 .restart-btn {
-  background: rgba(239, 68, 68, 0.1);
-  border: 1px solid rgba(239, 68, 68, 0.35);
-  color: var(--status-critical);
-  padding: 10px 16px;
-  border-radius: 10px;
-  font-size: 13px;
+  height: 36px;
+  padding: 0 16px;
+  border-radius: 8px;
+  font-size: 12px;
   font-weight: 600;
   cursor: pointer;
+  white-space: nowrap;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   transition: all 0.2s ease;
+  flex: none;
 }
 
-.restart-btn:hover:not(:disabled) {
-  background: rgba(239, 68, 68, 0.2);
+/* Primary Cyan/Teal Action Button (Install, Run, Clear) */
+.action-btn-primary {
+  background: var(--accent-soft);
+  border: 1px solid var(--accent-line);
+  color: var(--primary);
+}
+
+.action-btn-primary:hover:not(:disabled) {
+  background: var(--primary);
+  color: #090D15;
+  box-shadow: 0 0 14px var(--primary-glow);
+  border-color: var(--primary);
+}
+
+/* Danger / Red Action Button (Uninstall, Stop, Restart) */
+.action-btn-danger {
+  background: rgba(var(--status-critical-rgb), 0.12);
+  border: 1px solid rgba(var(--status-critical-rgb), 0.35);
+  color: var(--status-critical);
+}
+
+.action-btn-danger:hover:not(:disabled) {
+  background: var(--status-critical);
+  color: #FFFFFF;
+  box-shadow: 0 0 14px var(--status-critical-glow);
+  border-color: var(--status-critical);
 }
 
 .restart-btn:disabled {
-  opacity: 0.5;
+  opacity: 0.4;
   cursor: not-allowed;
 }
 
 .restart-card-status {
   font-size: 11px;
   min-height: 14px;
+  margin-top: 2px;
 }
 
 .restart-card-status.success { color: var(--status-online); }
 .restart-card-status.error { color: var(--status-critical); }
 
-/* Phase 3: additional remote-action boxes stack with a gap, and the
-   input-based ones (kill process, run script) need their own layout */
 .restart-action-box + .restart-action-box {
   margin-top: 10px;
-}
-
-.action-input-group {
-  display: flex;
-  gap: 8px;
-  align-items: center;
-}
-
-.action-input-group input,
-.action-input-group select {
-  background: rgba(0, 0, 0, 0.25);
-  border: 1px solid var(--border-color);
-  color: var(--text-primary);
-  padding: 9px 12px;
-  border-radius: 8px;
-  font-size: 12px;
-  font-family: var(--font-body);
-}
-
-.action-input-group input {
-  width: 140px;
-}
-
-.action-btn {
-  white-space: nowrap;
 }
 
 /* Predictive Early-Warning panel (A9) */
@@ -426,8 +1047,8 @@ body {
 }
 
 .prediction-row.actionable {
-  background: rgba(245, 158, 11, 0.08);
-  border-color: rgba(245, 158, 11, 0.35);
+  background: rgba(var(--status-warning-rgb), 0.08);
+  border-color: rgba(var(--status-warning-rgb), 0.35);
   color: var(--text-primary);
 }
 
@@ -470,11 +1091,78 @@ body {
   display: flex;
   gap: 8px;
   align-items: center;
+  margin-left: auto; /* keep actions pinned right once the collapse chevron is added as a 3rd header child */
 }
+
+/* ============================================================
+   Collapsible admin panels + "Panels" jump index
+   ============================================================ */
+.panel-collapse-btn {
+  background: none;
+  border: none;
+  color: var(--text-muted);
+  cursor: pointer;
+  padding: 2px;
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+  transition: transform 0.2s ease, color 0.15s ease;
+}
+.panel-collapse-btn:hover { color: var(--primary); }
+.admin-panel.collapsed .panel-collapse-btn { transform: rotate(-90deg); }
+
+/* Collapsed: hide everything in the panel except its header. */
+.admin-panel.collapsed > *:not(.admin-panel-header) { display: none !important; }
+/* A collapsed panel's header shouldn't keep its bottom margin. */
+.admin-panel.collapsed .admin-panel-header { margin-bottom: 0; }
+.admin-panel-header.is-collapsible { cursor: pointer; }
+.admin-panel-header.is-collapsible h3 { user-select: none; }
+
+.panel-index .panel-index-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.panel-chip {
+  background: var(--surface-recessed);
+  border: 1px solid var(--border-color);
+  color: var(--text-secondary);
+  border-radius: 20px;
+  padding: 6px 13px;
+  font-size: 12px;
+  font-family: var(--font-body);
+  cursor: pointer;
+  transition: color 0.15s, border-color 0.15s, background 0.15s;
+}
+.panel-chip:hover {
+  color: var(--primary);
+  border-color: var(--accent-line);
+  background: var(--accent-soft);
+}
+
+/* Audit-log per-row delete button */
+.audit-delete-btn {
+  background: var(--surface-recessed);
+  border: 1px solid var(--border-color);
+  color: var(--text-muted);
+  width: 24px;
+  height: 24px;
+  border-radius: 6px;
+  font-size: 15px;
+  line-height: 1;
+  cursor: pointer;
+  transition: color 0.15s, border-color 0.15s, background 0.15s;
+}
+.audit-delete-btn:hover {
+  color: var(--status-critical);
+  border-color: var(--status-critical);
+  background: var(--status-critical-glow);
+}
+.audit-delete-btn:disabled { opacity: 0.5; cursor: default; }
 
 .admin-panel-actions select,
 .admin-panel-actions input {
-  background: rgba(0, 0, 0, 0.25);
+  background: var(--surface-recessed);
   border: 1px solid var(--border-color);
   color: var(--text-primary);
   padding: 8px 12px;
@@ -492,6 +1180,167 @@ body {
 .admin-panel-status.success { color: var(--status-online); }
 .admin-panel-status.error { color: var(--status-critical); }
 
+.remediation-toggle {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  color: var(--text-primary);
+  white-space: nowrap;
+}
+
+#remediation-cooldown-input {
+  width: 60px;
+}
+
+.license-form {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 12px;
+  padding: 12px;
+  background: var(--surface-recessed);
+  border: 1px solid var(--border-color);
+  border-radius: 10px;
+}
+
+.license-form input {
+  background: var(--surface-recessed);
+  border: 1px solid var(--border-color);
+  color: var(--text-primary);
+  padding: 8px 12px;
+  border-radius: 8px;
+  font-size: 12px;
+  font-family: var(--font-body);
+  flex: 1 1 140px;
+}
+
+.license-waste-summary {
+  font-size: 12px;
+  color: var(--status-warning);
+  font-weight: 600;
+}
+
+.license-subheader {
+  margin-top: 20px;
+}
+
+.license-subheader h4 {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.panel-note {
+  font-size: 11px;
+  color: var(--text-muted);
+  margin: -6px 0 12px;
+  line-height: 1.5;
+}
+
+.baseline-columns {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 16px;
+  margin-bottom: 16px;
+}
+
+.baseline-list-editor h4 {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  margin-bottom: 8px;
+}
+
+.baseline-add-row {
+  display: flex;
+  gap: 6px;
+  margin-bottom: 8px;
+}
+
+.baseline-add-row input,
+.baseline-add-row select,
+#baseline-os-build {
+  background: var(--surface-recessed);
+  border: 1px solid var(--border-color);
+  color: var(--text-primary);
+  padding: 7px 10px;
+  border-radius: 8px;
+  font-size: 12px;
+  font-family: var(--font-body);
+  flex: 1 1 80px;
+  min-width: 0;
+}
+
+.baseline-list {
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.baseline-list li {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  background: var(--surface-recessed);
+  border: 1px solid var(--border-color);
+  border-radius: 8px;
+  padding: 6px 10px;
+  font-size: 12px;
+}
+
+.baseline-list li button {
+  background: none;
+  border: none;
+  color: var(--status-critical);
+  cursor: pointer;
+  font-size: 12px;
+  padding: 0 4px;
+}
+
+.bulk-actions-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 14px;
+  margin-bottom: 10px;
+  background: rgba(79, 70, 229, 0.12);
+  border: 1px solid var(--primary);
+  border-radius: 10px;
+  font-size: 12px;
+}
+
+#bulk-selected-count {
+  font-weight: 600;
+  color: var(--text-primary);
+  margin-right: 4px;
+}
+
+.role-viewer .row-select-checkbox,
+.role-viewer #table-select-all,
+.role-viewer .bulk-actions-bar {
+  display: none !important;
+}
+
+.token-display {
+  display: inline-block;
+  background: var(--surface-recessed-hover);
+  border: 1px solid var(--border-color);
+  border-radius: 6px;
+  padding: 6px 10px;
+  margin: 4px 0;
+  font-family: var(--font-mono, monospace);
+  font-size: 12px;
+  color: var(--status-online);
+  word-break: break-all;
+}
+
 @media (max-width: 1024px) {
   .admin-columns {
     grid-template-columns: 1fr;
@@ -504,7 +1353,7 @@ body {
   align-items: center;
   gap: 10px;
   padding: 6px 12px;
-  background: rgba(0, 0, 0, 0.2);
+  background: var(--surface-recessed);
   border: 1px solid var(--border-color);
   border-radius: 30px;
   font-size: 12px;
@@ -513,7 +1362,7 @@ body {
 }
 
 .user-role-pill {
-  background: rgba(99, 102, 241, 0.15);
+  background: rgba(79, 70, 229, 0.15);
   color: var(--primary);
   padding: 2px 8px;
   border-radius: 10px;
@@ -538,6 +1387,34 @@ body {
   border-color: var(--status-critical);
 }
 
+/* C3 ($10,000 plan): release version label */
+.app-version {
+  font-size: 10.5px;
+  color: var(--text-muted);
+  font-family: var(--font-mono);
+  white-space: nowrap;
+}
+
+.theme-toggle-btn {
+  background: var(--surface-recessed);
+  border: 1px solid var(--border-color);
+  border-radius: 30px;
+  width: 34px;
+  height: 34px;
+  font-size: 15px;
+  cursor: pointer;
+  transition: background 0.2s ease;
+}
+.theme-toggle-btn:hover {
+  background: var(--surface-recessed-hover);
+}
+:root[data-theme="light"] .theme-toggle-btn {
+  background: rgba(255, 255, 255, 0.7);
+}
+:root[data-theme="light"] .theme-toggle-btn:hover {
+  background: rgba(255, 255, 255, 0.95);
+}
+
 /* Historical Trend chart */
 .trend-range-pills {
   display: flex;
@@ -546,7 +1423,7 @@ body {
 }
 
 .trend-range-pills .pill {
-  background: rgba(30, 41, 59, 0.3);
+  background: var(--surface-recessed);
   border: 1px solid var(--border-color);
   color: var(--text-secondary);
   padding: 4px 10px;
@@ -624,7 +1501,7 @@ body {
 }
 
 .inventory-tabs .pill {
-  background: rgba(30, 41, 59, 0.3);
+  background: var(--surface-recessed);
   border: 1px solid var(--border-color);
   color: var(--text-secondary);
   padding: 4px 10px;
@@ -649,11 +1526,32 @@ body {
   overflow-y: auto;
 }
 
+/* B5 ($10,000 plan): designed empty states - every "No X yet." row in the app
+   shares this one class, so improving it here lifts all 15+ panels at once
+   instead of hand-editing each table's markup. */
 .inventory-empty {
   color: var(--text-muted);
-  font-size: 12px;
+  font-size: 12.5px;
   text-align: center;
-  padding: 16px 0;
+  padding: 26px 0;
+}
+
+.inventory-empty::before {
+  content: '';
+  display: block;
+  width: 26px;
+  height: 26px;
+  margin: 0 auto 8px;
+  background-color: var(--text-muted);
+  opacity: 0.45;
+  -webkit-mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 12h4l2 3h6l2-3h4'/%3E%3Cpath d='M5 12V6a1 1 0 0 1 1-1h12a1 1 0 0 1 1 1v6'/%3E%3Cpath d='M3 12v6a1 1 0 0 0 1 1h16a1 1 0 0 0 1-1v-6'/%3E%3C/svg%3E");
+  mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3 12h4l2 3h6l2-3h4'/%3E%3Cpath d='M5 12V6a1 1 0 0 1 1-1h12a1 1 0 0 1 1 1v6'/%3E%3Cpath d='M3 12v6a1 1 0 0 0 1 1h16a1 1 0 0 0 1-1v-6'/%3E%3C/svg%3E");
+  -webkit-mask-repeat: no-repeat;
+  mask-repeat: no-repeat;
+  -webkit-mask-position: center;
+  mask-position: center;
+  -webkit-mask-size: contain;
+  mask-size: contain;
 }
 
 .inventory-row {
@@ -682,7 +1580,7 @@ body {
 
 .inventory-software-search {
   width: 100%;
-  background: rgba(0, 0, 0, 0.25);
+  background: var(--surface-recessed);
   border: 1px solid var(--border-color);
   border-radius: 8px;
   padding: 6px 10px;
@@ -712,7 +1610,7 @@ body {
   justify-content: space-between;
   align-items: center;
   padding: 12px 24px;
-  background: rgba(17, 24, 39, 0.3);
+  background: var(--surface-recessed);
   backdrop-filter: blur(12px);
   border: 1px solid var(--border-color);
   border-radius: 14px;
@@ -723,7 +1621,7 @@ body {
 .search-box {
   display: flex;
   align-items: center;
-  background: rgba(0, 0, 0, 0.25);
+  background: var(--surface-recessed);
   border: 1px solid var(--border-color);
   border-radius: 10px;
   padding: 8px 14px;
@@ -774,7 +1672,7 @@ body {
 }
 
 .filter-pills .pill {
-  background: rgba(30, 41, 59, 0.3);
+  background: var(--surface-recessed);
   border: 1px solid var(--border-color);
   color: var(--text-secondary);
   padding: 6px 14px;
@@ -786,7 +1684,7 @@ body {
 }
 
 .filter-pills .pill:hover {
-  background: rgba(30, 41, 59, 0.6);
+  background: var(--surface-recessed-hover);
   color: var(--text-primary);
 }
 
@@ -807,7 +1705,7 @@ body {
 }
 
 .sorting-controls select {
-  background: rgba(17, 24, 39, 0.6);
+  background: var(--surface-recessed-hover);
   border: 1px solid var(--border-color);
   color: var(--text-primary);
   padding: 6px 12px;
@@ -819,7 +1717,7 @@ body {
 /* View Mode Toggles */
 .view-toggle {
   display: flex;
-  background: rgba(0, 0, 0, 0.2);
+  background: var(--surface-recessed);
   padding: 4px;
   border-radius: 8px;
   border: 1px solid var(--border-color);
@@ -843,9 +1741,9 @@ body {
 }
 
 .view-toggle .toggle-btn.active {
-  background: rgba(99, 102, 241, 0.15);
+  background: rgba(79, 70, 229, 0.15);
   color: var(--primary);
-  border: 1px solid rgba(99, 102, 241, 0.3);
+  border: 1px solid rgba(79, 70, 229, 0.3);
 }
 
 /* Wrapper for each main-tab's content (Managed Fleet / Non-Domain Devices) -
@@ -879,7 +1777,7 @@ body {
 /* Viewport panel container */
 .content-viewport {
   flex: 1;
-  background: rgba(17, 24, 39, 0.3);
+  background: var(--surface-recessed);
   border: 1px solid var(--border-color);
   border-radius: 16px;
   padding: 20px;
@@ -907,9 +1805,9 @@ body {
 
 /* Node card design */
 .node-card {
-  background: rgba(15, 23, 42, 0.65);
+  background: var(--bg-card);
   border: 1px solid var(--border-color);
-  border-radius: 12px;
+  border-radius: 8px;
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -917,46 +1815,52 @@ body {
   cursor: pointer;
   position: relative;
   transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
-  padding: 12px 8px;
+  padding: 14px 8px 12px 8px;
   user-select: none;
+  box-shadow: 0 1px 2px rgba(15, 23, 42, 0.06);
 }
 
 .node-card:hover {
   transform: scale(1.06);
   z-index: 10;
-  box-shadow: 0 6px 16px rgba(0,0,0,0.6);
-  background: rgba(30, 41, 59, 0.7);
+  box-shadow: 0 8px 20px rgba(15, 23, 42, 0.15);
+}
+:root[data-theme="dark"] .node-card:hover {
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.6);
+  background: rgba(38, 44, 78, 0.75);
 }
 
 .node-card.selected {
   border-color: var(--primary) !important;
   box-shadow: 0 0 12px var(--primary-glow) !important;
-  background: rgba(99, 102, 241, 0.12) !important;
+  background: rgba(79, 70, 229, 0.12) !important;
 }
 
 .node-card .node-label {
   font-family: var(--font-display);
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 700;
-  color: var(--text-primary);
+  color: #FFFFFF;
   text-align: center;
   width: 100%;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  letter-spacing: 0.5px;
+  letter-spacing: 0.4px;
+  line-height: 1.25;
 }
 
 .node-card .node-sublabel {
-  font-size: 9.5px;
-  color: var(--text-secondary);
-  margin-top: 4px;
+  font-size: 11px;
+  color: #8B9DBB;
+  margin-top: 3px;
   width: 100%;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
   text-align: center;
-  font-family: var(--font-body);
+  font-family: var(--font-mono);
+  font-weight: 500;
 }
 
 /* Compact status indicator inside node - placed in top-right corner */
@@ -969,10 +1873,11 @@ body {
   border-radius: 50%;
 }
 
-/* Node States - Premium border-left stripe design */
+/* Node States - a colored left rail plus the corner status dot, so health
+   reads instantly at a glance across a full grid of machines. */
 .node-card.online {
-  border-left: 3px solid var(--status-online);
-  background: linear-gradient(135deg, rgba(16, 185, 129, 0.04), rgba(15, 23, 42, 0.65));
+  border-left: 4px solid var(--status-online);
+  background: linear-gradient(160deg, rgba(34, 197, 94, 0.09), var(--bg-card) 65%);
 }
 .node-card.online .node-status-dot {
   background-color: var(--status-online);
@@ -980,33 +1885,163 @@ body {
 }
 
 .node-card.warning {
-  border-left: 3px solid var(--status-warning);
-  background: linear-gradient(135deg, rgba(245, 158, 11, 0.04), rgba(15, 23, 42, 0.65));
-  animation: pulse-border-warning 2s infinite;
+  border-left: 4px solid var(--status-warning);
+  background: linear-gradient(160deg, rgba(245, 158, 11, 0.1), var(--bg-card) 65%);
 }
 .node-card.warning .node-status-dot {
   background-color: var(--status-warning);
   box-shadow: 0 0 8px var(--status-warning);
-  animation: pulse-orange 1.5s infinite;
 }
 
 .node-card.critical {
-  border-left: 3px solid var(--status-critical);
-  background: linear-gradient(135deg, rgba(239, 68, 68, 0.04), rgba(15, 23, 42, 0.65));
-  animation: pulse-border-critical 1.5s infinite;
+  border-left: 4px solid var(--status-critical);
+  background: linear-gradient(160deg, rgba(239, 68, 68, 0.12), var(--bg-card) 65%);
+  box-shadow: 0 0 18px rgba(239, 83, 80, 0.45);
+  border-color: rgba(239, 83, 80, 0.7);
+  animation: criticalAmbientGlow 2.5s infinite ease-in-out;
 }
 .node-card.critical .node-status-dot {
   background-color: var(--status-critical);
   box-shadow: 0 0 10px var(--status-critical);
-  animation: pulse-red 1s infinite;
+}
+
+@keyframes criticalAmbientGlow {
+  0%, 100% { box-shadow: 0 0 12px rgba(239, 83, 80, 0.35); }
+  50% { box-shadow: 0 0 22px rgba(239, 83, 80, 0.65); }
+}
+
+.node-mini-metrics {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  width: 100%;
+  margin-top: 4px;
+}
+
+.mini-bar-item {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 9px;
+  color: var(--text-muted);
+}
+
+.mini-lbl {
+  font-weight: 700;
+  width: 10px;
+}
+
+.mini-bar-bg {
+  flex: 1;
+  height: 4px;
+  background: rgba(255, 255, 255, 0.08);
+  border-radius: 2px;
+  overflow: hidden;
+}
+
+.mini-bar-fill {
+  height: 100%;
+  border-radius: 2px;
+  transition: width 0.3s ease;
+}
+
+.mini-bar-fill.cpu { background: var(--accent-2); }
+.mini-bar-fill.ram { background: var(--primary); }
+
+.quick-actions-bar {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 14px;
+  width: 100%;
+}
+
+.quick-act-btn {
+  flex: 1;
+  height: 34px;
+  background: var(--surface-recessed);
+  border: 1px solid var(--border-color);
+  border-radius: 8px;
+  color: var(--text-primary);
+  font-size: 11px;
+  font-weight: 600;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+
+.quick-act-btn:hover {
+  background: var(--surface-recessed-hover);
+  border-color: var(--primary);
+  color: var(--primary);
+  box-shadow: 0 0 10px var(--primary-glow);
+}
+
+.quick-act-btn.danger:hover {
+  border-color: var(--status-critical);
+  color: var(--status-critical);
+  box-shadow: 0 0 10px var(--status-critical-glow);
+}
+
+.whea-critical-alert {
+  background: rgba(239, 83, 80, 0.15) !important;
+  border: 1px solid rgba(239, 83, 80, 0.4) !important;
+  color: #EF5350 !important;
+  padding: 4px 10px;
+  border-radius: 6px;
+  box-shadow: 0 0 12px rgba(239, 83, 80, 0.35);
 }
 
 .node-card.offline {
-  border-left: 3px solid var(--status-offline);
-  opacity: 0.55;
+  border-left: 4px solid var(--status-offline);
+  opacity: 0.6;
 }
 .node-card.offline .node-status-dot {
   background-color: var(--status-offline);
+}
+
+/* B1 ($10,000 plan): per-card CPU trend, last 24h */
+.node-sparkline {
+  width: 100%;
+  height: 16px;
+  margin-top: 6px;
+  overflow: visible;
+}
+.node-sparkline polyline {
+  fill: none;
+  stroke: var(--text-muted);
+  stroke-width: 6;
+  vector-effect: non-scaling-stroke;
+  opacity: 0.6;
+}
+
+/* Heartbeat on hover - like a real pulse: a "lub-dub" double-beat then a rest,
+   paced to how urgent the status is. Critical beats fast (racing pulse),
+   healthy beats at a calm resting pace, warning sits between the two. Offline
+   never beats at all - there's no pulse to feel on a machine that's flatlined.
+   Hover-triggered (not constant) so a full grid of machines never has dozens
+   of cards animating at once - only the one thing you're actually looking at. */
+@keyframes heartbeat {
+  0%, 100% { transform: scale(1.06); }
+  15% { transform: scale(1.13); }
+  30% { transform: scale(1.06); }
+  45% { transform: scale(1.13); }
+  60% { transform: scale(1.06); }
+}
+
+.node-card.critical:hover { animation: heartbeat 0.55s ease-in-out infinite; }
+.node-card.warning:hover { animation: heartbeat 0.85s ease-in-out infinite; }
+.node-card.online:hover { animation: heartbeat 1.1s ease-in-out infinite; }
+/* .node-card.offline:hover intentionally has no animation - no heartbeat. */
+
+@media (prefers-reduced-motion: reduce) {
+  .node-card.critical:hover,
+  .node-card.warning:hover,
+  .node-card.online:hover {
+    animation: none;
+  }
 }
 
 /* Table View Layout */
@@ -1046,7 +2081,7 @@ body {
 }
 
 .devices-table tbody tr.selected {
-  background: rgba(99, 102, 241, 0.08);
+  background: rgba(79, 70, 229, 0.08);
 }
 
 /* Table elements */
@@ -1061,21 +2096,21 @@ body {
 }
 
 .status-badge.healthy {
-  background: rgba(16, 185, 129, 0.1);
+  background: rgba(var(--status-online-rgb), 0.1);
   color: var(--status-online);
-  border: 1px solid rgba(16, 185, 129, 0.2);
+  border: 1px solid rgba(var(--status-online-rgb), 0.2);
 }
 
 .status-badge.warning {
-  background: rgba(245, 158, 11, 0.1);
+  background: rgba(var(--status-warning-rgb), 0.1);
   color: var(--status-warning);
-  border: 1px solid rgba(245, 158, 11, 0.2);
+  border: 1px solid rgba(var(--status-warning-rgb), 0.2);
 }
 
 .status-badge.critical {
-  background: rgba(239, 68, 68, 0.1);
+  background: rgba(var(--status-critical-rgb), 0.1);
   color: var(--status-critical);
-  border: 1px solid rgba(239, 68, 68, 0.2);
+  border: 1px solid rgba(var(--status-critical-rgb), 0.2);
 }
 
 .status-badge.offline {
@@ -1088,34 +2123,83 @@ body {
   font-weight: 600;
 }
 
+.text-muted {
+  color: var(--text-muted);
+  font-weight: 400;
+}
+
 /* Detail Drawer (Right side sidebar) */
+/* Slide-in device drawer: a fixed panel from the right that slides in when a
+   node/row is clicked (matching the SysPulse mock), instead of a permanent
+   inline column. Hidden off-screen until .open is added. */
 .detail-drawer {
-  width: 420px;
+  position: fixed;
+  top: 58px;
+  right: 0;
+  width: 460px;
+  max-width: 92vw;
+  height: calc(100vh - 58px);
   background: var(--bg-sidebar);
   backdrop-filter: blur(20px);
-  border: 1px solid var(--border-color);
-  border-radius: 16px;
+  border: none;
+  border-left: 1px solid var(--border-color);
+  border-radius: 0;
   padding: 24px;
   display: flex;
   flex-direction: column;
   overflow-y: auto;
   gap: 20px;
-  box-shadow: -8px 0 30px rgba(0, 0, 0, 0.3);
+  z-index: 100;
+  transform: translateX(100%);
+  transition: transform 0.28s cubic-bezier(0.3, 0.8, 0.3, 1);
+  box-shadow: -24px 0 60px rgba(1, 5, 14, 0.5);
 }
+.detail-drawer.open { transform: translateX(0); }
+
+/* Dimmed backdrop behind the open drawer; click it to close. */
+.drawer-veil {
+  position: fixed;
+  top: 58px;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  background: rgba(1, 5, 14, 0.55);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.25s;
+  z-index: 95;
+}
+.drawer-veil.open { opacity: 1; pointer-events: auto; }
 
 .drawer-header {
+  position: sticky;
+  top: 0;
+  z-index: 10;
+  background: var(--bg-sidebar);
+  backdrop-filter: blur(20px);
+  margin: -24px -24px 12px -24px;
+  padding: 16px 24px 16px 24px;
+  border-bottom: 1px solid var(--border-color);
   display: flex;
   justify-content: space-between;
   align-items: flex-start;
-  padding-bottom: 16px;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+  flex: none;
+}
+
+.title-section {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
 }
 
 .drawer-header h2 {
   font-family: var(--font-display);
   font-size: 22px;
   font-weight: 700;
-  color: var(--text-primary);
+  color: #FFFFFF;
+  margin: 0;
+  line-height: 1.25;
   word-break: break-all;
 }
 
@@ -1164,6 +2248,27 @@ body {
 .placeholder-msg p {
   font-size: 13px;
   line-height: 1.6;
+  max-width: 260px;
+}
+
+/* Grid/table "no results" empty state only - NOT the drawer placeholder above,
+   which already ships its own explicit <svg> icon; a shared ::before here
+   would double up on top of it. */
+.placeholder-msg.empty-results::before {
+  content: '';
+  display: block;
+  width: 44px;
+  height: 44px;
+  background-color: var(--text-muted);
+  opacity: 0.4;
+  -webkit-mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='11' cy='11' r='8'/%3E%3Cline x1='21' y1='21' x2='16.65' y2='16.65'/%3E%3C/svg%3E");
+  mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='11' cy='11' r='8'/%3E%3Cline x1='21' y1='21' x2='16.65' y2='16.65'/%3E%3C/svg%3E");
+  -webkit-mask-repeat: no-repeat;
+  mask-repeat: no-repeat;
+  -webkit-mask-position: center;
+  mask-position: center;
+  -webkit-mask-size: contain;
+  mask-size: contain;
 }
 
 /* Drawer Core Content Layout */
@@ -1185,22 +2290,21 @@ body {
 }
 
 .alert-box.status-healthy {
-  background: rgba(16, 185, 129, 0.08);
-  border: 1px solid rgba(16, 185, 129, 0.2);
+  background: rgba(var(--status-online-rgb), 0.08);
+  border: 1px solid rgba(var(--status-online-rgb), 0.2);
   color: #a7f3d0;
 }
 
 .alert-box.status-warning {
-  background: rgba(245, 158, 11, 0.08);
-  border: 1px solid rgba(245, 158, 11, 0.25);
+  background: rgba(var(--status-warning-rgb), 0.08);
+  border: 1px solid rgba(var(--status-warning-rgb), 0.25);
   color: #fef3c7;
 }
 
 .alert-box.status-critical {
-  background: rgba(239, 68, 68, 0.08);
-  border: 1px solid rgba(239, 68, 68, 0.3);
+  background: rgba(var(--status-critical-rgb), 0.08);
+  border: 1px solid rgba(var(--status-critical-rgb), 0.3);
   color: #fee2e2;
-  animation: blink-bg-critical 2s infinite;
 }
 
 .alert-box.status-offline {
@@ -1268,7 +2372,8 @@ body {
   top: 50%;
   left: 50%;
   transform: translate(-50%, -50%);
-  font-family: var(--font-display);
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
   font-size: 16px;
   font-weight: 700;
 }
@@ -1427,8 +2532,8 @@ body {
 
 /* AI Recommendation engine block */
 .recommendation-card {
-  background: rgba(99, 102, 241, 0.05);
-  border: 1px dashed rgba(99, 102, 241, 0.3);
+  background: rgba(79, 70, 229, 0.05);
+  border: 1px dashed rgba(79, 70, 229, 0.3);
   border-radius: 12px;
   padding: 14px;
   display: flex;
@@ -1453,39 +2558,15 @@ body {
 
 /* Animation Defs */
 @keyframes pulse-green {
-  0% { box-shadow: 0 0 0 0 rgba(16, 185, 129, 0.7); }
-  70% { box-shadow: 0 0 0 6px rgba(16, 185, 129, 0); }
-  100% { box-shadow: 0 0 0 0 rgba(16, 185, 129, 0); }
+  0% { box-shadow: 0 0 0 0 rgba(var(--status-online-rgb), 0.7); }
+  70% { box-shadow: 0 0 0 6px rgba(var(--status-online-rgb), 0); }
+  100% { box-shadow: 0 0 0 0 rgba(var(--status-online-rgb), 0); }
 }
 
 @keyframes pulse-red {
-  0% { box-shadow: 0 0 0 0 rgba(239, 68, 68, 0.8); }
-  70% { box-shadow: 0 0 0 8px rgba(239, 68, 68, 0); }
-  100% { box-shadow: 0 0 0 0 rgba(239, 68, 68, 0); }
-}
-
-@keyframes pulse-orange {
-  0% { box-shadow: 0 0 0 0 rgba(245, 158, 11, 0.7); }
-  70% { box-shadow: 0 0 0 6px rgba(245, 158, 11, 0); }
-  100% { box-shadow: 0 0 0 0 rgba(245, 158, 11, 0); }
-}
-
-@keyframes pulse-border-critical {
-  0% { border-color: rgba(239, 68, 68, 0.2); }
-  50% { border-color: rgba(239, 68, 68, 0.8); }
-  100% { border-color: rgba(239, 68, 68, 0.2); }
-}
-
-@keyframes pulse-border-warning {
-  0% { border-color: rgba(245, 158, 11, 0.2); }
-  50% { border-color: rgba(245, 158, 11, 0.7); }
-  100% { border-color: rgba(245, 158, 11, 0.2); }
-}
-
-@keyframes blink-bg-critical {
-  0% { background: rgba(239, 68, 68, 0.05); }
-  50% { background: rgba(239, 68, 68, 0.12); }
-  100% { background: rgba(239, 68, 68, 0.05); }
+  0% { box-shadow: 0 0 0 0 rgba(var(--status-critical-rgb), 0.8); }
+  70% { box-shadow: 0 0 0 8px rgba(var(--status-critical-rgb), 0); }
+  100% { box-shadow: 0 0 0 0 rgba(var(--status-critical-rgb), 0); }
 }
 
 /* Helper Classes */
@@ -1518,9 +2599,570 @@ body {
   
   .detail-drawer {
     width: 100%;
-    height: auto;
-    box-shadow: none;
-    margin-top: 20px;
+    max-width: 480px;
   }
+}
+
+/* ============================================================
+   B1/B2 ($10,000 plan): header counter sparklines + drill-down
+   ============================================================ */
+
+/* Counters are now click-to-filter, not just a readout - drill-down (B2). */
+.counter-card {
+  position: relative;
+  cursor: pointer;
+  padding-bottom: 6px;
+}
+
+.counter-card.active-drilldown {
+  box-shadow: 0 0 0 2px var(--primary);
+}
+
+.counter-sparkline {
+  width: 100%;
+  height: 18px;
+  margin-top: 4px;
+  display: block;
+  overflow: visible;
+}
+
+.counter-sparkline polyline {
+  fill: none;
+  stroke-width: 6;
+  vector-effect: non-scaling-stroke;
+}
+
+.counter-sparkline .spark-fill {
+  stroke: none;
+}
+
+/* Fleet-wide health trend card, top of the Managed Fleet view */
+.fleet-trend-card {
+  background: var(--bg-card);
+  border: 1px solid var(--border-color);
+  border-radius: 10px;
+  padding: 14px 18px;
+  margin-bottom: 16px;
+}
+
+.fleet-trend-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 8px;
+}
+
+.fleet-trend-header h3 {
+  font-size: 13px;
+  text-transform: uppercase;
+  letter-spacing: 0.5px;
+  color: var(--text-secondary);
+  font-weight: 600;
+}
+
+.fleet-trend-chart-wrapper {
+  position: relative;
+}
+
+#fleet-trend-chart {
+  width: 100%;
+  height: 90px;
+  display: block;
+}
+
+#fleet-trend-chart polyline {
+  fill: none;
+  stroke-width: 2;
+  vector-effect: non-scaling-stroke;
+}
+
+.fleet-trend-legend {
+  display: flex;
+  gap: 16px;
+  margin-top: 8px;
+  font-size: 11px;
+  color: var(--text-secondary);
+}
+
+/* ============================================================
+   A2 ($10,000 plan): Ctrl+K command palette
+   ============================================================ */
+
+/* Topbar search bar - the command-palette launcher, stretched to fill the
+   topbar like the SysPulse mock's searchbox. */
+.command-palette-btn {
+  flex: 1;
+  max-width: 540px;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  background: var(--surface-recessed);
+  border: 1px solid var(--border-color);
+  color: var(--text-muted);
+  padding: 8px 13px;
+  border-radius: 9px;
+  font-size: 13px;
+  font-family: var(--font-body);
+  cursor: text;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.command-palette-btn:hover {
+  border-color: var(--accent-line);
+  box-shadow: 0 0 0 3px var(--accent-soft);
+  color: var(--text-secondary);
+}
+
+.command-palette-btn kbd {
+  margin-left: auto;
+  background: var(--bg-main);
+  border: 1px solid var(--border-color);
+  border-radius: 5px;
+  padding: 2px 6px;
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  color: var(--text-secondary);
+}
+
+.command-palette-overlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(15, 23, 42, 0.45);
+  backdrop-filter: blur(2px);
+  display: flex;
+  align-items: flex-start;
+  justify-content: center;
+  padding-top: 12vh;
+  z-index: 1000;
+}
+
+.command-palette-overlay.hidden {
+  display: none;
+}
+
+.command-palette {
+  width: min(600px, 92vw);
+  max-height: 70vh;
+  background: var(--bg-card);
+  border: 1px solid var(--border-color);
+  border-radius: 12px;
+  box-shadow: 0 20px 60px rgba(15, 23, 42, 0.3);
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.command-palette-input-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 14px 16px;
+  border-bottom: 1px solid var(--border-color);
+  color: var(--text-muted);
+}
+
+.command-palette-input-row input {
+  flex: 1;
+  border: none;
+  background: transparent;
+  outline: none;
+  font-size: 15px;
+  color: var(--text-primary);
+  font-family: var(--font-body);
+}
+
+.command-palette-esc {
+  background: var(--surface-recessed);
+  border: 1px solid var(--border-color);
+  border-radius: 4px;
+  padding: 2px 6px;
+  font-size: 10px;
+  color: var(--text-muted);
+}
+
+.command-palette-results {
+  overflow-y: auto;
+  padding: 6px;
+}
+
+.command-palette-group-label {
+  font-size: 10px;
+  text-transform: uppercase;
+  letter-spacing: 1px;
+  color: var(--text-muted);
+  padding: 8px 10px 4px;
+}
+
+.command-palette-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 10px;
+  border-radius: 8px;
+  cursor: pointer;
+  color: var(--text-primary);
+  font-size: 13.5px;
+}
+
+.command-palette-item:hover,
+.command-palette-item.selected {
+  background: var(--surface-recessed-hover);
+}
+
+.command-palette-item .cp-status-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+.command-palette-item .cp-status-dot.online { background: var(--status-online); }
+.command-palette-item .cp-status-dot.warning { background: var(--status-warning); }
+.command-palette-item .cp-status-dot.critical { background: var(--status-critical); }
+.command-palette-item .cp-status-dot.offline { background: var(--status-offline); }
+
+.command-palette-item .cp-label {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.command-palette-item .cp-meta {
+  font-size: 11px;
+  color: var(--text-muted);
+  font-family: var(--font-mono);
+}
+
+.command-palette-empty {
+  padding: 30px 10px;
+  text-align: center;
+  color: var(--text-muted);
+  font-size: 13px;
+}
+
+.command-palette-footer {
+  display: flex;
+  gap: 16px;
+  padding: 8px 16px;
+  border-top: 1px solid var(--border-color);
+  font-size: 11px;
+  color: var(--text-muted);
+}
+
+.command-palette-footer kbd {
+  background: var(--surface-recessed);
+  border: 1px solid var(--border-color);
+  border-radius: 4px;
+  padding: 1px 5px;
+  font-family: var(--font-mono);
+  font-size: 10px;
+  margin-right: 2px;
+}
+
+/* ============================================================
+   B3 ($10,000 plan): saved views
+   ============================================================ */
+
+.saved-views-control {
+  position: relative;
+}
+
+.saved-views-dropdown {
+  position: absolute;
+  top: calc(100% + 6px);
+  right: 0;
+  width: 260px;
+  background: var(--bg-card);
+  border: 1px solid var(--border-color);
+  border-radius: 10px;
+  box-shadow: 0 12px 30px rgba(15, 23, 42, 0.18);
+  z-index: 50;
+  overflow: hidden;
+}
+
+.saved-views-dropdown.hidden {
+  display: none;
+}
+
+.saved-views-list {
+  max-height: 220px;
+  overflow-y: auto;
+  padding: 6px;
+}
+
+.saved-views-empty {
+  padding: 14px 8px;
+  text-align: center;
+  color: var(--text-muted);
+  font-size: 12px;
+}
+
+.saved-view-item {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 8px;
+  border-radius: 7px;
+  cursor: pointer;
+  font-size: 12.5px;
+  color: var(--text-primary);
+}
+
+.saved-view-item:hover {
+  background: var(--surface-recessed-hover);
+}
+
+.saved-view-item .sv-name {
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.saved-view-item .sv-delete {
+  color: var(--text-muted);
+  font-size: 14px;
+  line-height: 1;
+  padding: 2px 4px;
+  border-radius: 4px;
+}
+
+.saved-view-item .sv-delete:hover {
+  color: var(--status-critical);
+  background: rgba(var(--status-critical-rgb), 0.12);
+}
+
+.saved-views-save-row {
+  display: flex;
+  gap: 6px;
+  padding: 8px;
+  border-top: 1px solid var(--border-color);
+}
+
+.saved-views-save-row input {
+  flex: 1;
+  min-width: 0;
+  background: var(--surface-recessed);
+  border: 1px solid var(--border-color);
+  border-radius: 6px;
+  padding: 6px 8px;
+  font-size: 12px;
+  color: var(--text-primary);
+}
+
+/* ============================================================
+   B4 ($10,000 plan): loading skeletons & micro-polish
+   ============================================================ */
+
+/* Tactile press feedback - hover transitions already existed everywhere,
+   the moment of the click itself didn't. */
+.refresh-btn:active,
+.filter-pills .pill:active,
+.trend-range-pills .pill:active,
+.view-toggle .toggle-btn:active,
+.command-palette-btn:active,
+.counter-card:active {
+  transform: scale(0.96);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .refresh-btn:active,
+  .filter-pills .pill:active,
+  .trend-range-pills .pill:active,
+  .view-toggle .toggle-btn:active,
+  .command-palette-btn:active,
+  .counter-card:active {
+    transform: none;
+  }
+}
+
+/* Skeleton placeholder cards shown for the brief window between page load
+   and the first WebSocket 'init' message - previously just a blank grid. */
+.skeleton-card {
+  background: var(--bg-card);
+  border: 1px solid var(--border-color);
+  border-radius: 8px;
+  padding: 12px 8px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+}
+
+.skeleton-bar {
+  height: 10px;
+  border-radius: 5px;
+  width: 70%;
+  background: linear-gradient(90deg, var(--surface-recessed) 25%, var(--surface-recessed-hover) 50%, var(--surface-recessed) 75%);
+  background-size: 200% 100%;
+  animation: skeleton-shimmer 1.4s ease-in-out infinite;
+}
+
+.skeleton-bar.short { width: 45%; height: 8px; }
+
+@keyframes skeleton-shimmer {
+  0% { background-position: 200% 0; }
+  100% { background-position: -200% 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .skeleton-bar {
+    animation: none;
+    background: var(--surface-recessed);
+  }
+}
+
+/* ============================================================
+   B5 ($10,000 plan): first-run guided tour
+   ============================================================ */
+
+.tour-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 1100;
+  pointer-events: none;
+}
+
+.tour-overlay.hidden {
+  display: none;
+}
+
+/* The "spotlight" - a box tracking the target element. Its own box-shadow
+   (not a separate dimming layer) darkens everything OUTSIDE the box, so the
+   target itself stays perfectly clear and clickable-looking without a seam. */
+.tour-spotlight {
+  position: absolute;
+  border-radius: 10px;
+  box-shadow: 0 0 0 9999px rgba(15, 23, 42, 0.65), 0 0 0 3px var(--primary), 0 0 24px var(--primary-glow);
+  transition: top 0.35s cubic-bezier(0.4, 0, 0.2, 1), left 0.35s cubic-bezier(0.4, 0, 0.2, 1),
+              width 0.35s cubic-bezier(0.4, 0, 0.2, 1), height 0.35s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.tour-tooltip {
+  position: absolute;
+  width: 300px;
+  background: var(--bg-card);
+  border: 1px solid var(--border-color);
+  border-radius: 12px;
+  box-shadow: 0 20px 50px rgba(15, 23, 42, 0.35);
+  padding: 16px 18px;
+  pointer-events: auto;
+  transition: top 0.35s cubic-bezier(0.4, 0, 0.2, 1), left 0.35s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.tour-tooltip-step {
+  font-size: 10px;
+  text-transform: uppercase;
+  letter-spacing: 1px;
+  color: var(--primary);
+  font-weight: 700;
+  margin-bottom: 6px;
+}
+
+.tour-tooltip h4 {
+  font-size: 15px;
+  color: var(--text-primary);
+  margin-bottom: 6px;
+}
+
+.tour-tooltip p {
+  font-size: 12.5px;
+  color: var(--text-secondary);
+  line-height: 1.5;
+  margin-bottom: 14px;
+}
+
+.tour-tooltip-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.tour-skip-btn {
+  background: none;
+  border: none;
+  color: var(--text-muted);
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.tour-skip-btn:hover {
+  color: var(--text-primary);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tour-spotlight, .tour-tooltip {
+    transition: none;
+  }
+}
+
+/* ============================================================
+   D1 ($10,000 plan): software deployment catalog
+   ============================================================ */
+
+.software-catalog-form {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin: 10px 0;
+}
+
+.software-catalog-form input {
+  flex: 1;
+  min-width: 160px;
+  background: var(--surface-recessed);
+  border: 1px solid var(--border-color);
+  border-radius: 8px;
+  padding: 9px 12px;
+  font-size: 12px;
+  color: var(--text-primary);
+  font-family: var(--font-body);
+}
+
+.catalog-command-cell {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--text-secondary);
+  max-width: 260px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* ============================================================
+   D3 (gated feature): remote screen view/control
+   ============================================================ */
+
+.remote-screen-controls {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 10px 0;
+}
+
+.remote-screen-status {
+  font-size: 12px;
+  color: var(--text-secondary);
+  font-weight: 600;
+}
+
+.remote-screen-status.status-active { color: var(--status-online); }
+.remote-screen-status.status-pending { color: var(--status-warning); }
+.remote-screen-status.status-declined,
+.remote-screen-status.status-error { color: var(--status-critical); }
+
+.remote-screen-viewport {
+  background: #000;
+  border-radius: 10px;
+  overflow: hidden;
+  border: 1px solid var(--border-color);
+  display: flex;
+  justify-content: center;
+}
+
+#remote-screen-canvas {
+  max-width: 100%;
+  cursor: crosshair;
+  display: block;
 }
 

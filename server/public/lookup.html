@@ -1,0 +1,93 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0">
+  <title>AeroFleet | Device Lookup</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600;700&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="style.css?v=1.1.0">
+  <script>
+    if (localStorage.getItem('aerofleet-theme') === 'dark') {
+      document.documentElement.setAttribute('data-theme', 'dark');
+    }
+  </script>
+  <style>
+    /* Part B7: deliberately its own small stylesheet, not the full dashboard shell -
+       this is meant to load fast and read cleanly on a phone standing at a desk. */
+    body {
+      max-width: 480px;
+      margin: 0 auto;
+      padding: 16px;
+      min-height: 100vh;
+    }
+    .lookup-search {
+      display: flex;
+      gap: 8px;
+      margin-bottom: 16px;
+    }
+    .lookup-search input {
+      flex: 1;
+      background: rgba(0, 0, 0, 0.25);
+      border: 1px solid var(--border-color);
+      border-radius: 10px;
+      padding: 10px 14px;
+      color: var(--text-primary);
+      font-size: 14px;
+    }
+    .lookup-search button {
+      background: var(--primary);
+      border: none;
+      border-radius: 10px;
+      padding: 10px 16px;
+      color: #fff;
+      font-weight: 600;
+    }
+    .lookup-card {
+      background: var(--bg-card);
+      border: 1px solid var(--border-color);
+      border-radius: 14px;
+      padding: 16px;
+      margin-bottom: 14px;
+    }
+    .lookup-card h3 {
+      font-size: 11px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+      color: var(--text-muted);
+      margin-bottom: 10px;
+    }
+    .lookup-hostname {
+      font-family: var(--font-display);
+      font-size: 22px;
+      font-weight: 800;
+      color: var(--text-primary);
+    }
+    .lookup-row {
+      display: flex;
+      justify-content: space-between;
+      padding: 5px 0;
+      font-size: 13px;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.04);
+    }
+    .lookup-row:last-child { border-bottom: none; }
+    .lookup-row .label { color: var(--text-muted); }
+    .lookup-row .value { color: var(--text-primary); font-weight: 600; text-align: right; }
+    .lookup-empty { color: var(--text-muted); font-size: 12px; text-align: center; padding: 20px 0; }
+    .lookup-factor { font-size: 12px; padding: 4px 0; color: var(--status-warning); }
+  </style>
+</head>
+<body>
+  <div class="lookup-search">
+    <input type="text" id="lookup-input" placeholder="Hostname or asset tag" autocapitalize="characters">
+    <button id="lookup-go-btn">Go</button>
+    <button id="theme-toggle-btn" class="theme-toggle-btn" title="Toggle light/dark theme">🌙</button>
+  </div>
+  <div id="lookup-content">
+    <p class="lookup-empty">Scan a device's QR tag, or enter its hostname/asset tag above.</p>
+  </div>
+  <script src="lookup.js"></script>
+</body>
+</html>

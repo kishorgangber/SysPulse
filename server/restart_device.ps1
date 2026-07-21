@@ -12,7 +12,7 @@ param(
 )
 
 $username = "kg\it.support"
-$password = "00000"
+$password = "741"
 $destShare = "\\$ComputerName\C$"
 
 try {

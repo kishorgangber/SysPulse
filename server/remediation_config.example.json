@@ -1,0 +1,23 @@
+{
+  "_comment": "Copy this file to remediation_config.json (gitignored) to customize. Ships fully disabled and every rule in dryRun - flip 'enabled' true and set a rule's dryRun to false only once you've reviewed its dry-run entries in the Audit Log.",
+  "enabled": false,
+  "cooldownMinutes": 30,
+  "rules": [
+    {
+      "id": "disk-full-clear-temp",
+      "_description": "Fires when any drive hits the same 'critical' free-space threshold the dashboard already alerts on. Runs the existing clear_temp remote action.",
+      "condition": "disk_critical",
+      "action": "clear_temp",
+      "enabled": true,
+      "dryRun": true
+    },
+    {
+      "id": "service-down-restart",
+      "_description": "Fires when a service the agent is configured to watch (see $MonitoredServices in agent.ps1) is not in the 'Running' state. Restarts that specific service.",
+      "condition": "service_down",
+      "action": "restart_service",
+      "enabled": true,
+      "dryRun": true
+    }
+  ]
+}

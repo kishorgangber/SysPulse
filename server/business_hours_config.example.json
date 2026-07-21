@@ -1,0 +1,7 @@
+{
+  "_comment": "Copy this file to business_hours_config.json (gitignored) and adjust, or edit it from the Idle Assets panel instead. Defines the working-hours window used to compute business-hours-aware offline/idle time (Feature A1) - without this, machines that are simply off overnight or on weekends would look like idle candidates for redeployment or sale.",
+  "workDays": [1, 2, 3, 4, 5, 6],
+  "_workDaysComment": "0=Sunday, 1=Monday, ... 6=Saturday. Default here is Mon-Sat.",
+  "startHour": 9,
+  "endHour": 19
+}

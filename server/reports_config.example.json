@@ -5,5 +5,7 @@
   "format": "pdf",
   "_formatOptions": "pdf | excel | both",
   "emailEnabled": false,
-  "emailTo": ["management@example.com"]
+  "emailTo": ["management@example.com"],
+  "localAdminWarningThreshold": 3,
+  "_localAdminWarningThresholdComment": "Part A3: devices with more than this many local Administrators-group members are flagged for review in the Compliance & Audit report."
 }

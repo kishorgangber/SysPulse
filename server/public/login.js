@@ -16,7 +16,11 @@ document.getElementById('login-form').addEventListener('submit', async (e) => {
       if (data.mustChangePassword) {
         sessionStorage.setItem('mustChangePassword', '1');
       }
-      window.location.href = '/index.html';
+      // B7: if a QR scan (or any deep link) sent an unauthenticated visitor here,
+      // send them back to where they were actually headed. Only ever follows a
+      // same-origin relative path - never redirects off this server.
+      const returnTo = new URLSearchParams(window.location.search).get('return');
+      window.location.href = (returnTo && returnTo.startsWith('/') && !returnTo.startsWith('//')) ? returnTo : '/index.html';
     } else {
       errorEl.textContent = data.error || 'Login failed.';
     }

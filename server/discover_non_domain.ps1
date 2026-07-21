@@ -14,7 +14,7 @@ param(
 )
 
 $username = "kg\it.support"
-$password = "00000"
+$password = "741"
 $passSecure = ConvertTo-SecureString $password -AsPlainText -Force
 $cred = New-Object System.Management.Automation.PSCredential($username, $passSecure)
 

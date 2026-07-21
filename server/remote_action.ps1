@@ -14,12 +14,23 @@
 
 param(
     [Parameter(Mandatory=$true)][string]$ComputerName,
-    [Parameter(Mandatory=$true)][ValidateSet('clear_temp','kill_process','run_script')][string]$Action,
+    [Parameter(Mandatory=$true)][ValidateSet('clear_temp','kill_process','run_script','restart_service','install_software','uninstall_software','broadcast_message','install_patches')][string]$Action,
     [string]$Param
 )
 
+# D1: install_software/uninstall_software takes far longer than every other
+# action here (a real MSI/winget install can run for minutes) - both the
+# scheduled-task poll below and server.js's own execFile timeout scale up
+# for just these two, everything else keeps its original short timeout.
+# D2: install_patches can take even longer than a single app install (a real
+# cumulative Windows Update can run 20+ minutes), so it gets the longest wait.
+$resultWaitSeconds =
+    if ($Action -eq 'install_patches') { 1500 }
+    elseif ($Action -in @('install_software', 'uninstall_software')) { 540 }
+    else { 20 }
+
 $username = "kg\it.support"
-$password = "00000"
+$password = "741"
 $destShare = "\\$ComputerName\C$"
 $remoteDir = "$destShare\AeroFleet"
 $taskName = "AeroFleetRemoteAction"
@@ -61,6 +72,77 @@ function Build-RemoteCommand {
             }
             return $ApprovedScripts[$Param]
         }
+        'restart_service' {
+            if (-not $Param -or $Param -notmatch '^[A-Za-z0-9_\-\. ]{1,64}$') {
+                throw "Invalid or missing service name."
+            }
+            # $Param is written into a script file (not executed inline as a shell
+            # string) and was already regex-validated above, so it cannot break out
+            # of the quoted literal below.
+            return "Restart-Service -Name '$Param' -Force -ErrorAction Stop; Write-Output `"Restarted service $Param.`""
+        }
+        'install_software' {
+            # D1: unlike every action above, $Param here IS the real command to run,
+            # not a name/key needing validation - server.js already resolved it from
+            # an admin-authored software_catalog entry before ever invoking this
+            # script (an admin authoring install commands is the same trust level as
+            # remediation_config.json's policy rules or $ApprovedScripts above; a
+            # technician can only ever pick a catalog entry BY ID, never edit its command).
+            if (-not $Param) { throw "Missing install command." }
+            return "$Param; Write-Output `"Install command completed.`""
+        }
+        'uninstall_software' {
+            if (-not $Param) { throw "Missing uninstall command." }
+            return "$Param; Write-Output `"Uninstall command completed.`""
+        }
+        'broadcast_message' {
+            # D4: free-text message (server.js already length-checked it), so unlike
+            # kill_process/restart_service this can't be regex-restricted to
+            # alnum-only - it needs real punctuation/spaces. Escaping embedded single
+            # quotes and wrapping in a single-quoted PS literal is what makes this
+            # safe: single-quoted strings don't expand $variables or backticks, so
+            # nothing in the message text can break out of the literal or execute.
+            if (-not $Param -or $Param.Length -eq 0 -or $Param.Length -gt 500) {
+                throw "Message must be between 1 and 500 characters."
+            }
+            $escaped = $Param -replace "'", "''"
+            return "msg.exe * /TIME:60 '$escaped'; Write-Output `"Message broadcast to logged-in session(s).`""
+        }
+        'install_patches' {
+            # D2 (gated feature, product owner approved): reuses the SAME
+            # Windows Update Agent COM API agent.ps1 already uses for the
+            # offline SEARCH-only patch report - extended here to actually
+            # download and install. Does NOT reboot the machine even if one
+            # is required - that stays a separate, deliberate admin action
+            # (the existing restart_device.ps1 flow, which warns the signed-in
+            # user first) rather than an automatic unannounced reboot right
+            # after patching.
+            return @'
+try {
+    $session = New-Object -ComObject Microsoft.Update.Session
+    $searcher = $session.CreateUpdateSearcher()
+    $searchResult = $searcher.Search("IsInstalled=0 and IsHidden=0")
+    if ($searchResult.Updates.Count -eq 0) {
+        Write-Output "No applicable updates found - nothing to install."
+    } else {
+        $updatesToInstall = New-Object -ComObject Microsoft.Update.UpdateColl
+        foreach ($update in $searchResult.Updates) {
+            if (-not $update.EulaAccepted) { $update.AcceptEula() | Out-Null }
+            $updatesToInstall.Add($update) | Out-Null
+        }
+        $downloader = $session.CreateUpdateDownloader()
+        $downloader.Updates = $updatesToInstall
+        $downloader.Download() | Out-Null
+        $installer = $session.CreateUpdateInstaller()
+        $installer.Updates = $updatesToInstall
+        $installResult = $installer.Install()
+        Write-Output "Installed $($updatesToInstall.Count) update(s). Reboot required: $($installResult.RebootRequired). No automatic reboot was triggered."
+    }
+} catch {
+    throw "Patch installation failed: $($_.Exception.Message)"
+}
+'@
+        }
     }
 }
 
@@ -73,7 +155,16 @@ try {
 
 try {
     cmd.exe /c "net use $destShare $password /user:$username /y" 2>&1 | Out-Null
-    if (-not (Test-Path $remoteDir)) { New-Item -ItemType Directory -Path $remoteDir -Force | Out-Null }
+    if (-not (Test-Path $remoteDir)) { New-Item -ItemType Directory -Path $remoteDir -Force -ErrorAction SilentlyContinue | Out-Null }
+
+    # Fail fast if the machine is simply unreachable, rather than scheduling a task
+    # that can never run and then waiting out the FULL poll window regardless -
+    # a meaningful difference now that install/uninstall wait up to 540s, not 20s.
+    if (-not (Test-Path $remoteDir)) {
+        cmd.exe /c "net use $destShare /delete /y" 2>&1 | Out-Null
+        Write-Output "FAILED: Could not reach $ComputerName (share unavailable - is the machine online and the admin share/credentials valid?)."
+        exit 1
+    }
 
     $resultFile = "action_result_$([Guid]::NewGuid().ToString('N')).txt"
     $scriptFile = "action_run_$([Guid]::NewGuid().ToString('N')).ps1"
@@ -86,7 +177,7 @@ try {
 
     $resultPath = "$remoteDir\$resultFile"
     $waited = 0
-    while (-not (Test-Path $resultPath) -and $waited -lt 20) { Start-Sleep -Seconds 1; $waited++ }
+    while (-not (Test-Path $resultPath) -and $waited -lt $resultWaitSeconds) { Start-Sleep -Seconds 1; $waited++ }
 
     $output = if (Test-Path $resultPath) { (Get-Content $resultPath -Raw).Trim() } else { $null }
 

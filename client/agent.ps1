@@ -8,9 +8,29 @@ $ServerURL = "https://172.16.47.111:3443/api/report"
 $IntervalSec = 5
 $HeartbeatFile = "C:\AeroFleet\heartbeat.txt"
 
+# Part A1: services the auto-remediation policy engine can watch for a "down" state
+# and react to (e.g. restart). Edit this list per-fleet - it's intentionally just
+# service short names (the ones Get-Service/Restart-Service take), not display names.
+$MonitoredServices = @('Spooler')
+
 # Shared bearer token, authenticates this agent to the server over TLS. Protected by
 # two things: it only reaches real machines via the code-signed agent distribution
 # channel (see launch_agent.bat's signature check), and travels encrypted in transit.
+#
+# Part A5 (multi-site / remote-worker machines): this ONE shared token is fine for the
+# on-LAN fleet, but a laptop reporting from a branch office or someone's home should
+# NOT carry the same fleet-wide secret every other machine has - if that script is
+# ever recovered from the laptop, it can't be used to impersonate the rest of the
+# fleet. For those machines: (1) provision an individual token from the dashboard's
+# "Multi-Site & Remote Agents" panel (Reports & Audit tab, admin only) and put THAT
+# token here instead, (2) point $ServerURL below at an address actually reachable
+# from outside the LAN (this repo does not set up that reachability for you - a
+# reverse proxy with a real CA-issued certificate, or a mesh VPN like Tailscale/
+# WireGuard so the server is never directly internet-exposed, are the two common
+# approaches; pick one for your own network before deploying off-LAN). The pinned
+# certificate thumbprint below still has to match whatever TLS endpoint the agent
+# actually connects to - update it too if a reverse proxy terminates TLS with a
+# different certificate than the server's own.
 $ApiToken = "***REMOVED-EXPOSED-AGENT-TOKEN***"
 
 # Pinned server TLS certificate thumbprint - the agent trusts this SPECIFIC self-signed
@@ -184,6 +204,32 @@ function Get-ExtendedInventory {
     }
     $inventory.patches = $patches
 
+    # --- D10: Printer & shared-device monitoring ---
+    # Real per-machine print queue health (Get-Printer/Get-PrintJob are built
+    # into Windows, no new protocol/dependency needed) - deliberately NOT SNMP
+    # polling of network print appliances directly, which would need a new
+    # discovery/protocol subsystem this project doesn't have. Honest scope:
+    # this sees printers as installed/queued on THIS machine, not standalone
+    # network printers with no PC in front of them.
+    try {
+        $printers = @(Get-Printer -ErrorAction Stop | ForEach-Object {
+            $printerName = $_.Name
+            $jobs = @()
+            try { $jobs = @(Get-PrintJob -PrinterName $printerName -ErrorAction Stop) } catch { }
+            $stuckJobs = @($jobs | Where-Object { "$($_.JobStatus)" -match 'Error|PaperOut|Offline|Blocked|UserIntervention' })
+            @{
+                name          = $printerName
+                driverName    = $_.DriverName
+                portName      = $_.PortName
+                shared        = [bool]$_.Shared
+                printerStatus = "$($_.PrinterStatus)"
+                jobCount      = $jobs.Count
+                stuckJobCount = $stuckJobs.Count
+            }
+        })
+        $inventory.printers = $printers
+    } catch { $inventory.printers = @() }
+
     return $inventory
 }
 
@@ -195,6 +241,30 @@ try {
     Set-ItemProperty -Path "HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion\Sensor\Overrides\{BFA79484-7B47-4831-9BA0-5A0594246548}" -Name "SensorPermission" -Value 1 -PropertyType DWord -Force -ErrorAction SilentlyContinue
     Start-Service -Name "lfsvc" -ErrorAction SilentlyContinue
 } catch {}
+
+# D3: remote screen view/control - launches a SEPARATE, detached process
+# (remote_session_handler.ps1) rather than handling consent/streaming inline,
+# so the 5s telemetry loop below is never blocked waiting on a user's consent
+# decision (which can take up to ~30s) or a whole session's duration.
+# $script:LastHandledRemoteSessionId stops the SAME pending session from
+# re-triggering a new handler on every single report while it's already
+# being handled (a session stays visible in the report response until it
+# resolves to active/declined/ended).
+$script:LastHandledRemoteSessionId = $null
+function Start-RemoteSessionHandlerIfNeeded($remoteSessionInfo) {
+    if (-not $remoteSessionInfo -or -not $remoteSessionInfo.id) { return }
+    if ($remoteSessionInfo.id -eq $script:LastHandledRemoteSessionId) { return }
+    $script:LastHandledRemoteSessionId = $remoteSessionInfo.id
+
+    $handlerScript = "C:\AeroFleet\remote_session_handler.ps1"
+    if (-not (Test-Path $handlerScript)) {
+        Write-Host "Remote session $($remoteSessionInfo.id) requested, but remote_session_handler.ps1 is not deployed on this machine - ignoring." -ForegroundColor Yellow
+        return
+    }
+    $handlerArgs = "-NoProfile -WindowStyle Hidden -ExecutionPolicy Bypass -File `"$handlerScript`" -SessionId $($remoteSessionInfo.id) -ServerUrl `"$ServerURL`" -ApiToken `"$ApiToken`" -RequestedBy `"$($remoteSessionInfo.requestedBy)`""
+    Start-Process -FilePath "powershell.exe" -ArgumentList $handlerArgs -WindowStyle Hidden
+    Write-Host "Remote session $($remoteSessionInfo.id) requested by $($remoteSessionInfo.requestedBy) - consent handler launched." -ForegroundColor Magenta
+}
 
 while ($true) {
     try {
@@ -287,6 +357,23 @@ while ($true) {
             }
         }
 
+        # Extended Wi-Fi Location Parsing (BSSID, SSID, Signal)
+        $bssid = ""
+        try {
+            $wlanLines = netsh wlan show interfaces
+            foreach ($line in $wlanLines) {
+                if ($line -match '^\s*BSSID\s*:\s*(.+)$') {
+                    $bssid = $matches[1].Trim()
+                }
+                if (-not $wifi_ssid -and $line -match '^\s*SSID\s*:\s*(.+)$') {
+                    $wifi_ssid = $matches[1].Trim()
+                }
+                if (-not $wifi_signal -and $line -match '^\s*Signal\s*:\s*(\d+)%') {
+                    $wifi_signal = [int]$matches[1]
+                }
+            }
+        } catch {}
+
         # 7. Drive Storage Info
         $disk_info = @()
         $disks = Get-WmiObject Win32_LogicalDisk -Filter "DriveType=3"
@@ -323,7 +410,19 @@ while ($true) {
             if ($whea_out) { $whea_errors = [int]$whea_out }
         } catch {}
 
-        # 9. Build Payload
+        # 9. Monitored services (Part A1: auto-remediation policy engine reacts to
+        # a "down" entry here, e.g. restarting a backup/print-spooler-type service).
+        # Cheap enough to check every cycle - Get-Service is a local WMI/SCM query,
+        # not a network call.
+        $services = @()
+        foreach ($svcName in $MonitoredServices) {
+            $svc = Get-Service -Name $svcName -ErrorAction SilentlyContinue
+            if ($svc) {
+                $services += @{ name = $svcName; status = $svc.Status.ToString() }
+            }
+        }
+
+        # 10. Build Payload
         $payload = @{
             hostname = $hostname
             ip_address = $ip_address
@@ -339,16 +438,25 @@ while ($true) {
             wifi_ssid = $wifi_ssid
             wifi_channel = $wifi_channel
             wifi_band = $wifi_band
+            bssid = $bssid
+            ssid = $wifi_ssid
             whea_ram_errors = $whea_errors
             disk_info = $disk_info
+            services = $services
         }
 
         $json = ConvertTo-Json $payload -Depth 4
         
         # 10. Post Payload
         $headers = @{ "Content-Type" = "application/json"; "Authorization" = "Bearer $ApiToken" }
-        Invoke-RestMethod -Uri $ServerURL -Method Post -Body $json -Headers $headers -TimeoutSec 10 | Out-Null
+        $reportResponse = Invoke-RestMethod -Uri $ServerURL -Method Post -Body $json -Headers $headers -TimeoutSec 10
         Write-Host "[$((Get-Date).ToString('yyyy-MM-dd HH:mm:ss'))] Telemetry sent successfully." -ForegroundColor Green
+
+        # D3: the server piggybacks a pending remote-session check on this
+        # SAME response rather than a separate poll - see Start-RemoteSessionHandlerIfNeeded above.
+        if ($reportResponse.remoteSession) {
+            Start-RemoteSessionHandlerIfNeeded $reportResponse.remoteSession
+        }
     }
     catch {
         Write-Host "[$((Get-Date).ToString('yyyy-MM-dd HH:mm:ss'))] Telemetry send failed: $($_.Exception.Message)" -ForegroundColor Red
@@ -382,8 +490,8 @@ while ($true) {
 # SIG # Begin signature block
 # MIIGEAYJKoZIhvcNAQcCoIIGATCCBf0CAQExDzANBglghkgBZQMEAgEFADB5Bgor
 # BgEEAYI3AgEEoGswaTA0BgorBgEEAYI3AgEeMCYCAwEAAAQQH8w7YFlLCE63JNLG
-# KX7zUQIBAAIBAAIBAAIBAAIBADAxMA0GCWCGSAFlAwQCAQUABCCILgxX4jo1VNgM
-# El1VdYzEhAQ2iz8GKZocXduQXRyCUqCCA1wwggNYMIICQKADAgECAhBNs6ZaLKPA
+# KX7zUQIBAAIBAAIBAAIBAAIBADAxMA0GCWCGSAFlAwQCAQUABCAvZ/GCiqFM/R2f
+# tESkBvGv1BCdhRbfV8J4/g94iJtp8KCCA1wwggNYMIICQKADAgECAhBNs6ZaLKPA
 # gkEaihEv6qknMA0GCSqGSIb3DQEBCwUAMEQxCzAJBgNVBAYTAklOMRQwEgYDVQQK
 # DAtLRyBJbnRlcm5hbDEfMB0GA1UEAwwWQWVyb0ZsZWV0IENvZGUgU2lnbmluZzAe
 # Fw0yNjA3MTYxMDQ3NTRaFw0zMTA3MTYxMDU3NTNaMEQxCzAJBgNVBAYTAklOMRQw
@@ -406,11 +514,11 @@ while ($true) {
 # ZSBTaWduaW5nAhBNs6ZaLKPAgkEaihEv6qknMA0GCWCGSAFlAwQCAQUAoIGEMBgG
 # CisGAQQBgjcCAQwxCjAIoAKAAKECgAAwGQYJKoZIhvcNAQkDMQwGCisGAQQBgjcC
 # AQQwHAYKKwYBBAGCNwIBCzEOMAwGCisGAQQBgjcCARUwLwYJKoZIhvcNAQkEMSIE
-# INuv1dlIA9NzKbImHvtEaPgD9R/Tgdiu8efTJ2YukIflMA0GCSqGSIb3DQEBAQUA
-# BIIBAEfQDqP2qZ8O7Wm2DCGs9KsgrBPT6XGreF9wPKwG8Q4O7qe0dv8X6FN6PZtP
-# ckhz4aoDB7KS/d4KgNAke79d01dIkf+cyp5+bDwrijMgsNM1lp2fjjT129Kma6ay
-# QFUnV0HTcerhgX9Xhs6+Xjf0YFbWh4IF1JC8ulmNCE5nIAeU8XAFNKJqavc/3xXT
-# ZZZh18tOq5q7d8oPuw8iM5d/cH+NQdySMmsZjUcjgzkNCl8w3QJagH1ThqkLhHyf
-# rSa8gbkKzwU76pp+vncVpWHYj+/nzgPICXZog09ZaRqbY5/Kga2VPzuozgkDFj3P
-# 0pPR2fVDKzKUNqSFOpxlDbcMsd8=
+# ICp5DTkCr45CJmqaC4dXkx84Ei8qwiCKaKNXrKBqqdq3MA0GCSqGSIb3DQEBAQUA
+# BIIBAC5nmQDhHI51O/Lnwx39jUdTLBmz5gxTFDdJq3gG6QGe3HLxbY81RPwRyRXQ
+# c1EFjdN9x6VD2s60fEBY11Q4CWw3Z9d8ejfQIOD2fgIC35rEisilMqwsos5aMaKd
+# KZ3GL/4YxhhvFXwEE2f54m1ciU9UbDiKOYjP6LLHoOR8AxPSn5WeBDSTpydRFfWf
+# HbvtGg+9rjn7F7XSPclSKjJdl/sLk3LMWVsRApDjYndzHEy09ytDFkKMUUtfIAmz
+# wdZPRhf9EJe04VMTma4nFBK+2ZyKPt/8Jwn7OgG/fghaMpaIBpcDpsDaqIOCtqGh
+# MU5YxeR7L6LGD8PXa7lkkjHdHos=
 # SIG # End signature block

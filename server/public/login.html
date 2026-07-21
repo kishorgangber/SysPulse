@@ -1,51 +1,97 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-theme="dark">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>AeroFleet | Sign In</title>
-  <link rel="stylesheet" href="style.css?v=1.0">
+  <title>SysPulse | Sign In</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="style.css?v=2.0.0">
+  <script>
+    (function () {
+      var t = localStorage.getItem('syspulse-theme') || localStorage.getItem('aerofleet-theme');
+      document.documentElement.setAttribute('data-theme', t === 'light' ? 'light' : 'dark');
+    })();
+  </script>
   <style>
-    body { display: flex; align-items: center; justify-content: center; height: 100vh; }
+    body {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      height: 100vh;
+      background:
+        radial-gradient(circle at 50% 35%, var(--accent-soft), transparent 60%),
+        var(--bg-main);
+    }
+    .login-logo {
+      display: block;
+      width: 120px;
+      margin: 0 auto 14px;
+      border-radius: 10px;
+      border: 1px solid var(--border-color);
+    }
     .login-box {
-      background: rgba(17, 24, 39, 0.6);
+      background: var(--bg-card);
       backdrop-filter: blur(12px);
       border: 1px solid var(--border-color);
-      border-radius: 16px;
+      border-radius: 14px;
       padding: 40px;
       width: 340px;
       display: flex;
       flex-direction: column;
       gap: 16px;
+      box-shadow: 0 20px 60px rgba(0, 0, 0, 0.35);
     }
+    .login-brand { text-align: center; margin-bottom: 8px; }
     .login-box h1 {
       font-family: var(--font-display);
-      font-size: 20px;
-      font-weight: 800;
-      letter-spacing: 2px;
-      background: linear-gradient(135deg, #a5b4fc, #6366f1);
-      -webkit-background-clip: text;
-      -webkit-text-fill-color: transparent;
-      text-align: center;
-      margin-bottom: 8px;
+      font-size: 22px;
+      font-weight: 700;
+      letter-spacing: 1.5px;
+      color: var(--text-primary);
+      display: inline-block;
+    }
+    .login-box h1::after {
+      content: '';
+      display: inline-block;
+      width: 6px;
+      height: 6px;
+      margin-left: 6px;
+      margin-bottom: 2px;
+      border-radius: 50%;
+      background: var(--primary);
+      box-shadow: 0 0 8px var(--primary-glow);
+      vertical-align: middle;
+    }
+    .login-subtitle {
+      display: block;
+      font-size: 10px;
+      color: var(--text-secondary);
+      letter-spacing: 3px;
+      font-weight: 500;
+      margin-top: 4px;
     }
     .login-box input {
-      background: rgba(0, 0, 0, 0.25);
+      background: var(--surface-recessed);
       border: 1px solid var(--border-color);
-      border-radius: 10px;
+      border-radius: 8px;
       padding: 10px 14px;
       color: var(--text-primary);
+      font-family: var(--font-body);
       font-size: 14px;
     }
     .login-box input:focus { outline: none; border-color: var(--primary); }
     .login-box button {
       background: var(--primary);
       border: none;
-      border-radius: 10px;
+      border-radius: 8px;
       padding: 10px 14px;
       color: #fff;
+      font-family: var(--font-body);
       font-weight: 600;
       cursor: pointer;
+      transition: background 0.15s ease;
     }
     .login-box button:hover { background: var(--primary-hover); }
     .login-error { color: var(--status-critical); font-size: 12px; min-height: 14px; text-align: center; }
@@ -53,7 +99,11 @@
 </head>
 <body>
   <form class="login-box" id="login-form">
-    <h1>AEROFLEET</h1>
+    <div class="login-brand">
+      <img class="login-logo" src="kg-logo.jpg?v=2.0.0" alt="K. Girdharlal">
+      <h1>SysPulse</h1>
+      <span class="login-subtitle">SYSTEM OPERATIONS</span>
+    </div>
     <input type="text" id="username" placeholder="Username" autocomplete="username" required>
     <input type="password" id="password" placeholder="Password" autocomplete="current-password" required>
     <div class="login-error" id="login-error"></div>

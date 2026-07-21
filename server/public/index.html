@@ -1,86 +1,250 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-theme="dark">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>AeroFleet | Enterprise System Monitoring Dashboard</title>
+  <title>SysPulse | K. Girdharlal · System Operations</title>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Outfit:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="style.css?v=1.0.2">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="style.css?v=2.0.1">
+  <script>
+    // SysPulse defaults to dark ("System Operations" night palette). Applied
+    // before paint so a light-theme user never sees a dark flash first. The
+    // legacy 'aerofleet-theme' key is read once for a seamless migration.
+    (function () {
+      var t = localStorage.getItem('syspulse-theme') || localStorage.getItem('aerofleet-theme');
+      document.documentElement.setAttribute('data-theme', t === 'light' ? 'light' : 'dark');
+    })();
+  </script>
 </head>
 <body>
-  <div class="dashboard-wrapper">
-    <!-- Header -->
-    <header class="main-header">
-      <div class="brand">
-        <div class="logo-icon">
-          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
-            <path d="M12 2L2 7L12 12L22 7L12 2Z" stroke="#4F46E5" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
-            <path d="M2 17L12 22L22 17" stroke="#4F46E5" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
-            <path d="M2 12L12 17L22 12" stroke="#4F46E5" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+  <!-- B6 ($10,000 plan): unmissable demo-mode banner - only shown when the server
+       was started with AEROFLEET_DEMO_MODE=true (see /api/system-info) -->
+  <div class="demo-mode-banner hidden" id="demo-mode-banner">
+    DEMO MODE &mdash; showing sample data, not a real fleet
+  </div>
+
+  <!-- C5 ($10,000 plan): trial countdown, shown once the trial is running low -->
+  <div class="trial-banner hidden" id="trial-banner">
+    <span id="trial-banner-text"></span>
+    <button class="trial-banner-dismiss" id="trial-banner-dismiss">&times;</button>
+  </div>
+
+  <div class="app">
+
+    <!-- ============ SIDEBAR ============ -->
+    <aside class="side">
+      <div class="brand-logo">
+        <img src="kg-logo.jpg?v=2.0.0" alt="K. Girdharlal">
+        <div class="brand-product">SysPulse <span>System Operations</span></div>
+      </div>
+
+      <!-- Sidebar nav mirrors the SysPulse mock's six items, wired to the real
+           views/panels. The three original view-switch buttons keep their IDs
+           (#main-tab-fleet / #main-tab-admin / #main-tab-nondomain) so app.js's
+           existing logic is untouched; the four panel-jump items are new and
+           handled by the nav controller in app.js. Admin-only items start
+           hidden and are revealed for admins alongside #main-tab-admin. -->
+      <nav class="side-nav">
+        <button class="nav-item main-tab-btn active" id="main-tab-fleet" data-nav="dashboard">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/></svg>
+          <span class="nav-label">Dashboard</span>
+        </button>
+        <button class="nav-item" id="nav-systems" data-nav="systems">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="4" width="20" height="13" rx="2"/><path d="M8 21h8M12 17v4"/></svg>
+          <span class="nav-label">Systems</span>
+        </button>
+        <button class="nav-item nav-admin-only hidden" id="nav-compliance" data-nav="compliance">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2l8 4v6c0 5-3.5 8.5-8 10-4.5-1.5-8-5-8-10V6l8-4z"/><path d="M9 12l2 2 4-4"/></svg>
+          <span class="nav-label">Compliance</span>
+        </button>
+        <button class="nav-item nav-admin-only hidden" id="nav-idle" data-nav="idle">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 3"/></svg>
+          <span class="nav-label">Idle assets</span>
+        </button>
+        <button class="nav-item main-tab-btn hidden" id="main-tab-admin" data-nav="reports">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 20h18M6 16v-5M11 16V8M16 16v-8M21 16V5"/></svg>
+          <span class="nav-label">Reports</span>
+        </button>
+        <button class="nav-item nav-admin-only hidden" id="nav-settings" data-nav="settings">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19 12a7 7 0 00-.2-1.6l2-1.6-2-3.4-2.4 1a7 7 0 00-2.7-1.6L13.2 2h-4l-.5 2.8a7 7 0 00-2.7 1.6l-2.4-1-2 3.4 2 1.6A7 7 0 005 12c0 .5.1 1.1.2 1.6l-2 1.6 2 3.4 2.4-1a7 7 0 002.7 1.6l.5 2.8h4l.5-2.8a7 7 0 002.7-1.6l2.4 1 2-3.4-2-1.6c.1-.5.2-1.1.2-1.6z"/></svg>
+          <span class="nav-label">Settings</span>
+        </button>
+        <div class="nav-divider"></div>
+        <button class="nav-item main-tab-btn" id="main-tab-nondomain" data-nav="nondomain">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 13a10 10 0 0114 0M8.5 16.5a5 5 0 017 0M12 20h.01"/></svg>
+          <span class="nav-label">Non-Domain</span>
+          <span class="tab-count-badge" id="nondomain-count-badge">0</span>
+        </button>
+      </nav>
+
+      <div class="side-foot">
+        <span class="kg">There&rsquo;s more to making diamonds</span>
+        <!-- C3 ($10,000 plan): release version - see CHANGELOG.md -->
+        <span class="side-foot-line">Agent build <b class="app-version" id="app-version" title="See CHANGELOG.md for release history"></b></span>
+        <span class="side-foot-line">License <b id="foot-license">&mdash;</b></span>
+        <span class="side-foot-line">Server <b id="foot-server">&mdash;</b></span>
+      </div>
+    </aside>
+
+    <!-- ============ MAIN COLUMN ============ -->
+    <div class="main">
+      <!-- Diamond-facet mesh, drawn by app.js; purely decorative -->
+      <div class="facets" aria-hidden="true"><svg id="facetSvg" xmlns="http://www.w3.org/2000/svg"></svg></div>
+
+      <!-- Topbar -->
+      <div class="topbar">
+        <!-- A2 ($10,000 plan): command palette launcher, mirrors the Ctrl+K shortcut -->
+        <button id="command-palette-btn" class="command-palette-btn" title="Search machines, panels, actions (Ctrl+K)">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+            <circle cx="11" cy="11" r="8" stroke="currentColor" stroke-width="2"/>
+            <line x1="21" y1="21" x2="16.65" y2="16.65" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
           </svg>
-        </div>
-        <div class="brand-text">
-          <h1>AEROFLEET</h1>
-          <span class="subtitle">ENTERPRISE DIAGNOSTIC CONSOLE</span>
+          <span>Search machines, panels, actions&hellip;</span>
+          <kbd>Ctrl K</kbd>
+        </button>
+
+        <div class="top-right">
+          <!-- Live clock + heartbeat, mirroring the SysPulse mock's "Live ·" pill -->
+          <div class="pulse-wrap">
+            <span class="pulse"></span>
+            <span>Live &middot; <span class="num" id="topbar-clock">--:--:--</span></span>
+          </div>
+
+          <!-- Connection Status Badge -->
+          <div class="ws-badge connection-lost" id="connection-status">
+            <span class="dot"></span>
+            <span class="status-text">Disconnected</span>
+          </div>
+
+          <!-- B5 ($10,000 plan): replay the first-run tour on demand -->
+          <button id="tour-replay-btn" class="theme-toggle-btn" title="Take the tour">?</button>
+
+          <!-- Part C 4.2: light theme for brightly-lit offices -->
+          <button id="theme-toggle-btn" class="theme-toggle-btn" title="Toggle light/dark theme">🌙</button>
+
+          <!-- Current User / Logout -->
+          <div class="user-badge">
+            <span id="current-user-name">-</span>
+            <span class="user-role-pill" id="current-user-role">-</span>
+            <button id="logout-btn" title="Sign out">Sign Out</button>
+          </div>
         </div>
       </div>
 
-      <!-- Real-Time Metrics Counters -->
-      <div class="global-counters">
-        <div class="counter-card" id="counter-total">
-          <span class="label">Total Fleet</span>
-          <span class="val">0</span>
-        </div>
-        <div class="counter-card status-online" id="counter-online">
-          <span class="label">Healthy</span>
-          <span class="val">0</span>
-        </div>
-        <div class="counter-card status-warning" id="counter-warning">
-          <span class="label">Warning</span>
-          <span class="val">0</span>
-        </div>
-        <div class="counter-card status-critical" id="counter-critical">
-          <span class="label">Critical</span>
-          <span class="val">0</span>
-        </div>
-        <div class="counter-card status-offline" id="counter-offline">
-          <span class="label">Offline</span>
-          <span class="val">0</span>
-        </div>
-      </div>
-
-      <!-- Connection Status Badge -->
-      <div class="ws-badge connection-lost" id="connection-status">
-        <span class="dot"></span>
-        <span class="status-text">Disconnected</span>
-      </div>
-
-      <!-- Current User / Logout -->
-      <div class="user-badge">
-        <span id="current-user-name">-</span>
-        <span class="user-role-pill" id="current-user-role">-</span>
-        <button id="logout-btn" title="Sign out">Sign Out</button>
-      </div>
-    </header>
-
-    <!-- Main Tab Switcher: Managed Fleet vs Non-Domain Devices -->
-    <div class="main-tabs">
-      <button class="main-tab-btn active" id="main-tab-fleet">
-        Managed Fleet
-      </button>
-      <button class="main-tab-btn" id="main-tab-nondomain">
-        Non-Domain Devices
-        <span class="tab-count-badge" id="nondomain-count-badge">0</span>
-      </button>
-      <button class="main-tab-btn hidden" id="main-tab-admin">
-        Reports &amp; Audit
-      </button>
-    </div>
+      <!-- Scrolling content region -->
+      <div class="content">
 
     <!-- ============ MANAGED FLEET VIEW ============ -->
     <div id="managed-fleet-view">
+
+    <!-- Overview page header (mirrors the SysPulse mock) -->
+    <div class="page-head">
+      <div class="page-head-main">
+        <div class="eyebrow page-eyebrow">K. Girdharlal &middot; Network Operations</div>
+        <div class="page-title">Systems overview</div>
+        <div class="page-sub">Monitoring <b id="page-sub-total">0</b> machines across <b id="page-sub-blocks">0</b> blocks &middot; last sweep <b id="page-sub-sweep">just now</b></div>
+      </div>
+      <div class="head-stat">
+        <div class="num" id="head-availability" style="color:var(--status-online)">&mdash;</div>
+        <div>Availability &middot; 30d</div>
+      </div>
+      <div class="head-stat">
+        <div class="num" id="head-coverage">&mdash;</div>
+        <div>Agent coverage</div>
+      </div>
+    </div>
+
+    <!-- Real-Time Metrics Counters (KPI row). #counter-total stays in the DOM
+         (app.js updates it and reads the total for the header) but is hidden
+         from the row so the visible cards match the mock's four status KPIs. -->
+    <div class="global-counters">
+      <div class="counter-card" id="counter-total" data-filter="all" title="Show all devices">
+        <div class="counter-top"><span class="kdia"></span><span class="label">Total Fleet</span></div>
+        <span class="val">0</span>
+        <span class="counter-delta" id="delta-total"></span>
+        <svg class="counter-sparkline" viewBox="0 0 100 24" preserveAspectRatio="none"></svg>
+      </div>
+      <div class="counter-card status-online" id="counter-online" data-filter="online" title="Show healthy devices">
+        <div class="counter-top"><span class="kdia"></span><span class="label">Healthy</span></div>
+        <span class="val">0</span>
+        <span class="counter-delta" id="delta-online"></span>
+        <svg class="counter-sparkline" viewBox="0 0 100 24" preserveAspectRatio="none"></svg>
+      </div>
+      <div class="counter-card status-warning" id="counter-warning" data-filter="warning" title="Show warning devices">
+        <div class="counter-top"><span class="kdia"></span><span class="label">Warning</span></div>
+        <span class="val">0</span>
+        <span class="counter-delta" id="delta-warning"></span>
+        <svg class="counter-sparkline" viewBox="0 0 100 24" preserveAspectRatio="none"></svg>
+      </div>
+      <div class="counter-card status-critical" id="counter-critical" data-filter="critical" title="Show critical devices">
+        <div class="counter-top"><span class="kdia"></span><span class="label">Critical</span></div>
+        <span class="val">0</span>
+        <span class="counter-delta" id="delta-critical"></span>
+        <svg class="counter-sparkline" viewBox="0 0 100 24" preserveAspectRatio="none"></svg>
+      </div>
+      <div class="counter-card status-offline" id="counter-offline" data-filter="offline" title="Show offline devices">
+        <div class="counter-top"><span class="kdia"></span><span class="label">Offline</span></div>
+        <span class="val">0</span>
+        <span class="counter-delta" id="delta-offline"></span>
+        <svg class="counter-sparkline" viewBox="0 0 100 24" preserveAspectRatio="none"></svg>
+      </div>
+    </div>
+
+    <!-- Overview mid-row: health trend + by-block distribution + idle assets -->
+    <div class="grid-mid">
+
+    <!-- B1 ($10,000 plan): fleet-wide health-over-time trend -->
+    <section class="fleet-trend-card grid-panel">
+      <div class="fleet-trend-header">
+        <h3>Systems health &mdash; last 30 days</h3>
+        <div class="trend-range-pills" id="fleet-trend-range-pills">
+          <button class="pill" data-hours="24">24h</button>
+          <button class="pill active" data-hours="168">7d</button>
+          <button class="pill" data-hours="720">30d</button>
+        </div>
+      </div>
+      <div class="fleet-trend-chart-wrapper">
+        <svg id="fleet-trend-chart" viewBox="0 0 800 100" preserveAspectRatio="none"></svg>
+        <div class="fleet-trend-legend">
+          <span class="trend-legend-item"><span class="trend-swatch" style="background:var(--status-online);"></span>Healthy</span>
+          <span class="trend-legend-item"><span class="trend-swatch" style="background:var(--status-warning);"></span>Warning</span>
+          <span class="trend-legend-item"><span class="trend-swatch" style="background:var(--status-critical);"></span>Critical</span>
+          <span class="trend-legend-item"><span class="trend-swatch" style="background:var(--status-offline);"></span>Offline</span>
+        </div>
+        <div class="trend-empty-msg hidden" id="fleet-trend-empty-msg">No fleet history yet - check back once the tracker has collected a few snapshots.</div>
+      </div>
+    </section>
+
+    <!-- By-block distribution donut (computed client-side from device sites/blocks) -->
+    <section class="panel grid-panel" id="by-block-panel">
+      <div class="panel-head">
+        <div>
+          <div class="panel-title">By block</div>
+          <div class="panel-sub" id="by-block-sub">&mdash;</div>
+        </div>
+      </div>
+      <div class="panel-body by-block-body">
+        <svg id="by-block-donut" width="128" height="128" viewBox="0 0 128 128"></svg>
+        <div class="donut-legend" id="by-block-legend"></div>
+      </div>
+    </section>
+
+    <!-- Idle assets summary (top offenders from /api/idle-assets) -->
+    <section class="panel grid-panel" id="overview-idle-panel">
+      <div class="panel-head">
+        <div>
+          <div class="panel-title">Idle assets</div>
+          <div class="panel-sub">Offline during working hours</div>
+        </div>
+      </div>
+      <div class="panel-body overview-idle-body" id="overview-idle-list">
+        <div class="overview-idle-empty">Loading&hellip;</div>
+      </div>
+    </section>
+
+    </div><!-- .grid-mid -->
 
     <!-- Controls Bar -->
     <section class="controls-bar">
@@ -109,10 +273,12 @@
       <div class="sorting-controls">
         <label for="sort-select">Sort by:</label>
         <select id="sort-select">
+          <option value="severity" selected>Critical First</option>
           <option value="hostname">Hostname (A-Z)</option>
           <option value="cpu">CPU Usage (High-Low)</option>
           <option value="ram">RAM Usage (High-Low)</option>
           <option value="disk">Disk Usage (High-Low)</option>
+          <option value="risk">Risk Score (High-Low)</option>
           <option value="last_seen">Recently Active</option>
         </select>
       </div>
@@ -121,12 +287,40 @@
         <label for="problem-select">Diagnostics Filter:</label>
         <select id="problem-select">
           <option value="all">Select Option</option>
+          <option value="hostname_asc">Hostname (A-Z)</option>
           <option value="cpu">High CPU (>=85%)</option>
           <option value="ram">High RAM (>=80%)</option>
           <option value="storage">Low Disk Space</option>
           <option value="whea">WHEA RAM Errors</option>
           <option value="offline">Offline Devices</option>
         </select>
+      </div>
+
+      <div class="sorting-controls">
+        <label for="site-select">Site:</label>
+        <select id="site-select">
+          <option value="all">All Sites</option>
+        </select>
+      </div>
+
+      <!-- B3 ($10,000 plan): saved views - a named snapshot of the filter/sort controls above -->
+      <div class="saved-views-control">
+        <button class="refresh-btn" id="saved-views-btn" title="Saved views">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+            <path d="M5 4h9l5 5v11a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1z" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/>
+            <path d="M8 4v6h7" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/>
+          </svg>
+          Views
+        </button>
+        <div class="saved-views-dropdown hidden" id="saved-views-dropdown">
+          <div class="saved-views-list" id="saved-views-list">
+            <div class="saved-views-empty">No saved views yet.</div>
+          </div>
+          <div class="saved-views-save-row">
+            <input type="text" id="saved-view-name-input" placeholder="Name this view..." maxlength="60">
+            <button class="refresh-btn" id="saved-view-save-btn">Save Current</button>
+          </div>
+        </div>
       </div>
 
       <div class="view-toggle">
@@ -162,19 +356,59 @@
 
         <!-- Table View -->
         <div class="view-panel hidden" id="table-view-panel">
+          <!-- B5: bulk remote actions - appears once 1+ rows are checked below -->
+          <div class="bulk-actions-bar hidden" id="bulk-actions-bar">
+            <span id="bulk-selected-count">0 selected</span>
+            <button class="refresh-btn" id="bulk-cleartemp-btn">Clear Temp</button>
+            <div class="action-input-group">
+              <input type="text" id="bulk-killprocess-input" placeholder="process.exe">
+              <button class="refresh-btn" id="bulk-killprocess-btn">Kill Process</button>
+            </div>
+            <div class="action-input-group">
+              <input type="text" id="bulk-restartservice-input" placeholder="Service name">
+              <button class="refresh-btn" id="bulk-restartservice-btn">Restart Service</button>
+            </div>
+            <div class="action-input-group">
+              <select id="bulk-runscript-select">
+                <option value="flush_dns">Flush DNS Cache</option>
+                <option value="restart_spooler">Restart Print Spooler</option>
+                <option value="disk_cleanup">Disk Cleanup</option>
+                <option value="clear_wu_cache">Clear Windows Update Cache</option>
+              </select>
+              <button class="refresh-btn" id="bulk-runscript-btn">Run Script</button>
+            </div>
+            <!-- D1 ($10,000 plan): bulk software deployment -->
+            <div class="action-input-group">
+              <select id="bulk-software-select">
+                <option value="">No packages in catalog</option>
+              </select>
+              <button class="refresh-btn" id="bulk-install-btn">Install</button>
+              <button class="refresh-btn" id="bulk-uninstall-btn">Uninstall</button>
+            </div>
+            <!-- D4 ($10,000 plan): bulk broadcast message -->
+            <div class="action-input-group">
+              <input type="text" id="bulk-broadcast-input" placeholder="Message to broadcast..." maxlength="500">
+              <button class="refresh-btn" id="bulk-broadcast-btn">Broadcast</button>
+            </div>
+            <!-- D2 ($10,000 plan, gated): bulk patch deployment -->
+            <button class="refresh-btn" id="bulk-installpatches-btn">Install Patches</button>
+            <button class="refresh-btn" id="bulk-clear-selection-btn">Clear Selection</button>
+          </div>
+          <div class="admin-panel-status" id="bulk-actions-status"></div>
           <div class="table-container">
             <table class="devices-table" id="devices-table">
               <thead>
                 <tr>
+                  <th><input type="checkbox" id="table-select-all" title="Select all visible"></th>
                   <th>Status</th>
                   <th>Hostname</th>
                   <th>IP Address</th>
                   <th>OS</th>
-                  <th>CPU Usage</th>
-                  <th>RAM Usage</th>
-                  <th>Disk Usage (C:)</th>
-                  <th>Wifi Signal</th>
-                  <th>Last Seen</th>
+                  <th style="text-align:right;">CPU Usage</th>
+                  <th style="text-align:right;">RAM Usage</th>
+                  <th style="text-align:right;">Disk Usage (C:)</th>
+                  <th style="text-align:right;">Wifi Signal</th>
+                  <th style="text-align:right;">Last Seen</th>
                 </tr>
               </thead>
               <tbody id="devices-table-body">
@@ -185,7 +419,10 @@
         </div>
       </div>
 
-      <!-- Detail Drawer (Slide out or right aligned) -->
+      <!-- Dimmed backdrop behind the slide-in device drawer -->
+      <div class="drawer-veil" id="drawer-veil"></div>
+
+      <!-- Detail Drawer: slides in from the right when a node/row is clicked -->
       <aside class="detail-drawer" id="detail-drawer">
         <div class="drawer-header">
           <div class="title-section">
@@ -207,6 +444,22 @@
         </div>
 
         <div class="drawer-content hidden" id="drawer-content-main">
+          <!-- Quick Actions Bar -->
+          <div class="quick-actions-bar">
+            <button class="quick-act-btn" id="quick-ping-btn">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><line x1="12" y1="8" x2="12" y2="12"/><line x1="12" y1="16" x2="12.01" y2="16"/></svg>
+              Ping Host
+            </button>
+            <button class="quick-act-btn" id="quick-cleartemp-btn">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 6h18"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>
+              Clear Temp
+            </button>
+            <button class="quick-act-btn danger" id="quick-restart-btn">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M23 4v6h-6"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>
+              Restart
+            </button>
+          </div>
+
           <!-- Diagnostics & Health Alerts Alert Box -->
           <div class="alert-box" id="detail-alert-box">
             <div class="alert-header">
@@ -292,17 +545,24 @@
             </div>
           </div>
 
-          <!-- Wi-Fi Status Section -->
+          <!-- Wi-Fi Status & BSSID Location Engine Section -->
           <div class="detail-section">
-            <h3>Network & Connectivity</h3>
+            <h3>Network & Wi-Fi BSSID Location</h3>
             <div class="wifi-stats">
+              <div class="wifi-row">
+                <span class="wifi-label">Subnet Block Location:</span>
+                <span class="wifi-value" id="detail-wifi-block" style="color: var(--primary); font-weight: 600;">Unassigned</span>
+              </div>
+              <div class="wifi-row">
+                <span class="wifi-label">Connected BSSID:</span>
+                <span class="wifi-value" id="detail-wifi-bssid" style="font-family: monospace;">N/A</span>
+              </div>
               <div class="wifi-row">
                 <span class="wifi-label">SSID Network:</span>
                 <span class="wifi-value" id="detail-wifi-ssid">Corporate_Secure</span>
               </div>
-
               <div class="wifi-row">
-                <span class="wifi-label">Wi-Fi Channel:</span>
+                <span class="wifi-label">Wi-Fi Channel / Band:</span>
                 <span class="wifi-value" id="detail-wifi-channel">-</span>
               </div>
               <div class="wifi-row">
@@ -311,6 +571,10 @@
               </div>
               <div class="wifi-signal-bar">
                 <div class="wifi-signal-fill" id="detail-wifi-signal-bar" style="width: 85%"></div>
+              </div>
+              <div class="movement-history-wrapper" id="movement-history-wrapper" style="margin-top: 10px;">
+                <div style="font-size: 11px; font-weight: 600; color: var(--text-muted); margin-bottom: 4px;">Location Movement History:</div>
+                <div id="movement-history-list" style="font-size: 11px; color: var(--text-secondary);">No movements recorded.</div>
               </div>
             </div>
           </div>
@@ -371,42 +635,120 @@
             </div>
           </div>
 
+          <!-- SLA / Reliability Scoring (A7) -->
+          <div class="detail-section">
+            <h3>SLA &amp; Reliability (30d)</h3>
+            <div id="sla-content" class="predictions-content">
+              <p class="inventory-empty">Loading...</p>
+            </div>
+          </div>
+
+          <!-- Predictive Failure Score (B1) -->
+          <div class="detail-section">
+            <h3>Predictive Failure Score</h3>
+            <div id="failure-score-content" class="predictions-content">
+              <p class="inventory-empty">Loading...</p>
+            </div>
+          </div>
+
+          <!-- Repair & Maintenance Log (B2) -->
+          <div class="detail-section">
+            <h3>Repair &amp; Maintenance Log</h3>
+            <div class="baseline-add-row" id="maintenance-add-row">
+              <input type="date" id="maintenance-form-date" title="Date of work">
+              <input type="text" id="maintenance-form-description" placeholder="What was fixed">
+              <input type="text" id="maintenance-form-performedby" placeholder="Performed by (optional)">
+              <input type="number" id="maintenance-form-cost" placeholder="Cost" min="0" step="0.01">
+              <button class="restart-btn action-btn" id="maintenance-add-btn">Add Entry</button>
+            </div>
+            <div class="restart-card-status" id="maintenance-form-status"></div>
+            <ul class="baseline-list" id="maintenance-log-list"></ul>
+          </div>
+
+          <!-- Physical Location (A5: site, B3: building/floor/block/desk) -->
+          <div class="detail-section">
+            <h3>Location</h3>
+            <div class="baseline-add-row">
+              <input type="text" id="detail-site-input" placeholder="Site (e.g. HQ, Branch - NYC, Remote/WFH)" list="known-sites-list">
+              <datalist id="known-sites-list"></datalist>
+              <input type="text" id="detail-department-input" placeholder="Department (e.g. Galahad, R&D, Account)">
+              <input type="text" id="detail-building-input" placeholder="Building">
+              <input type="text" id="detail-floor-input" placeholder="Floor">
+              <input type="text" id="detail-block-input" placeholder="Block">
+              <input type="text" id="detail-desk-input" placeholder="Desk">
+              <input type="text" id="detail-assettag-input" placeholder="Asset tag (optional)">
+              <button class="restart-btn action-btn" id="detail-site-save-btn">Save</button>
+            </div>
+            <div class="restart-card-status" id="detail-site-status"></div>
+          </div>
+
+          <!-- QR / Asset-Tag Lookup (B7) -->
+          <div class="detail-section">
+            <h3>QR Code &amp; Field Lookup</h3>
+            <p class="panel-note">
+              Print this and stick it on the machine. Scanning it (or visiting the lookup link on a phone) opens a
+              mobile-friendly summary - status, location, warranty, and history - no need to log into the full
+              dashboard. Still requires signing in once, same as everywhere else.
+            </p>
+            <div id="detail-qrcode-content">
+              <p class="inventory-empty">Loading...</p>
+            </div>
+          </div>
+
+          <!-- D3 (gated feature, product owner approved): remote screen view/control.
+               Admin-only - hidden entirely for technician/viewer via JS role check. -->
+          <div class="detail-section hidden" id="remote-screen-section">
+            <h3>Remote Screen (View &amp; Control)</h3>
+            <p class="restart-action-desc">
+              Requires the signed-in user's on-screen consent before anything is visible. Every session is recorded
+              for audit. Not real-time - typically a few hundred ms of lag per frame/input round trip.
+            </p>
+            <div class="remote-screen-controls">
+              <button class="restart-btn" id="remote-screen-start-btn">Start Remote Session</button>
+              <button class="restart-btn hidden" id="remote-screen-end-btn">End Session</button>
+              <span id="remote-screen-status" class="remote-screen-status"></span>
+            </div>
+            <div class="remote-screen-viewport hidden" id="remote-screen-viewport">
+              <canvas id="remote-screen-canvas" tabindex="0"></canvas>
+            </div>
+          </div>
+
           <!-- Remote Actions (A10) -->
           <div class="detail-section">
             <h3>Remote Actions</h3>
             <div class="restart-action-box">
-              <div>
-                <div class="restart-action-title">Restart this PC</div>
-                <div class="restart-action-desc">60-second on-screen warning is shown to the signed-in user before reboot.</div>
+              <div class="restart-action-header">
+                <div>
+                  <div class="restart-action-title">Restart this PC</div>
+                  <div class="restart-action-desc">60-second on-screen warning is shown to the signed-in user before reboot.</div>
+                </div>
+                <button class="restart-btn action-btn-danger" id="detail-restart-btn">Restart Now</button>
               </div>
-              <button class="restart-btn" id="detail-restart-btn">Restart Now</button>
             </div>
             <div class="restart-card-status" id="detail-restart-status"></div>
 
             <div class="restart-action-box">
-              <div>
-                <div class="restart-action-title">Clear Temp Files</div>
-                <div class="restart-action-desc">Clears C:\Windows\Temp and each user's AppData\Local\Temp folder.</div>
+              <div class="restart-action-header">
+                <div>
+                  <div class="restart-action-title">Clear Temp Files</div>
+                  <div class="restart-action-desc">Clears C:\Windows\Temp and user AppData\Local\Temp folders.</div>
+                </div>
+                <button class="restart-btn action-btn action-btn-primary" id="detail-cleartemp-btn" data-action="clear_temp">Clear Now</button>
               </div>
-              <button class="restart-btn action-btn" id="detail-cleartemp-btn" data-action="clear_temp">Clear Now</button>
             </div>
 
             <div class="restart-action-box">
-              <div>
-                <div class="restart-action-title">Kill a Process</div>
-                <div class="restart-action-desc">Stop all instances of a process by name (e.g. notepad.exe).</div>
-              </div>
+              <div class="restart-action-title">Kill a Process</div>
+              <div class="restart-action-desc">Stop all instances of a process by name (e.g. notepad.exe).</div>
               <div class="action-input-group">
                 <input type="text" id="detail-killprocess-input" placeholder="process.exe">
-                <button class="restart-btn action-btn" id="detail-killprocess-btn" data-action="kill_process">Stop</button>
+                <button class="restart-btn action-btn action-btn-danger" id="detail-killprocess-btn" data-action="kill_process">Stop</button>
               </div>
             </div>
 
             <div class="restart-action-box">
-              <div>
-                <div class="restart-action-title">Run Approved Script</div>
-                <div class="restart-action-desc">A fixed set of maintenance scripts - never arbitrary code.</div>
-              </div>
+              <div class="restart-action-title">Run Approved Script</div>
+              <div class="restart-action-desc">A fixed set of maintenance scripts &mdash; never arbitrary code.</div>
               <div class="action-input-group">
                 <select id="detail-runscript-select">
                   <option value="flush_dns">Flush DNS Cache</option>
@@ -414,7 +756,44 @@
                   <option value="disk_cleanup">Disk Cleanup</option>
                   <option value="clear_wu_cache">Clear Windows Update Cache</option>
                 </select>
-                <button class="restart-btn action-btn" id="detail-runscript-btn" data-action="run_script">Run</button>
+                <button class="restart-btn action-btn action-btn-primary" id="detail-runscript-btn" data-action="run_script">Run</button>
+              </div>
+            </div>
+
+            <!-- D1 ($10,000 plan): software deployment - package select is populated
+                 from the admin-curated catalog, never free text -->
+            <div class="restart-action-box">
+              <div class="restart-action-title">Deploy Software</div>
+              <div class="restart-action-desc">Install or uninstall a package from the admin-curated catalog. Installs can take several minutes.</div>
+              <div class="action-input-group">
+                <select id="detail-software-select">
+                  <option value="">No packages in catalog</option>
+                </select>
+                <button class="restart-btn action-btn action-btn-primary" id="detail-install-btn" data-action="install_software">Install</button>
+                <button class="restart-btn action-btn action-btn-danger" id="detail-uninstall-btn" data-action="uninstall_software">Uninstall</button>
+              </div>
+            </div>
+
+            <!-- D2 ($10,000 plan, gated): patch deployment -->
+            <div class="restart-action-box">
+              <div class="restart-action-header">
+                <div>
+                  <div class="restart-action-title">Install Patches</div>
+                  <div class="restart-action-desc">Downloads and installs applicable Windows updates without automatic reboot.</div>
+                </div>
+                <button class="restart-btn action-btn action-btn-primary" id="detail-installpatches-btn" data-action="install_patches">Install Patches</button>
+              </div>
+            </div>
+
+            <!-- D4 ($10,000 plan): end-user broadcast message -->
+            <div class="restart-action-box">
+              <div>
+                <div class="restart-action-title">Broadcast Message</div>
+                <div class="restart-action-desc">Shows a message on screen to anyone currently signed in on this PC.</div>
+              </div>
+              <div class="action-input-group">
+                <input type="text" id="detail-broadcast-input" placeholder="Message to display..." maxlength="500">
+                <button class="restart-btn action-btn" id="detail-broadcast-btn" data-action="broadcast_message">Send</button>
               </div>
             </div>
 
@@ -461,7 +840,7 @@
       </section>
 
       <div class="nondomain-info-banner">
-        <strong>Visibility only.</strong> These devices are seen on the corporate Wi-Fi (SSID <code>KG</code> / <code>KG_2.4</code>) via DHCP lease records but are not domain-joined, so the AeroFleet agent is not installed and no telemetry is collected. "Likely company-owned" devices match your fleet's hostname naming convention and are good candidates to review for domain-joining.
+        <strong>Visibility only.</strong> These devices are seen on the corporate Wi-Fi (SSID <code>KG</code> / <code>KG_2.4</code>) via DHCP lease records but are not domain-joined, so the SysPulse agent is not installed and no telemetry is collected. "Likely company-owned" devices match your fleet's hostname naming convention and are good candidates to review for domain-joining.
         <span class="nondomain-scan-meta">Last scanned: <span id="nondomain-last-scan">Never</span></span>
       </div>
 
@@ -490,7 +869,7 @@
     <!-- ============ REPORTS & AUDIT VIEW (admin only) ============ -->
     <div id="admin-view" class="hidden">
       <div class="admin-columns">
-        <section class="admin-panel">
+        <section class="admin-panel" id="panel-scheduled-management-reports" data-panel-title="Scheduled Management Reports">
           <div class="admin-panel-header">
             <h3>Scheduled Management Reports</h3>
             <div class="admin-panel-actions">
@@ -515,7 +894,23 @@
           </div>
         </section>
 
-        <section class="admin-panel">
+        <section class="admin-panel" id="panel-compliance-and-audit-evidence-pack" data-panel-title="Compliance &amp; Audit Evidence Pack">
+          <div class="admin-panel-header">
+            <h3>Compliance &amp; Audit Evidence Pack</h3>
+            <div class="admin-panel-actions">
+              <select id="compliance-format-select">
+                <option value="pdf">PDF</option>
+                <option value="excel">Excel</option>
+                <option value="both">Both</option>
+              </select>
+              <button class="refresh-btn" id="generate-compliance-btn">Generate Now</button>
+            </div>
+          </div>
+          <div class="admin-panel-status" id="compliance-generate-status"></div>
+          <div id="compliance-summary" class="inventory-empty">Loading current attestation...</div>
+        </section>
+
+        <section class="admin-panel" id="panel-predictive-early-warnings-fleet-wide" data-panel-title="Predictive Early-Warnings (Fleet-Wide)">
           <div class="admin-panel-header">
             <h3>Predictive Early-Warnings (Fleet-Wide)</h3>
             <button class="refresh-btn" id="predictions-refresh-btn">Refresh</button>
@@ -533,29 +928,704 @@
         </section>
       </div>
 
-      <section class="admin-panel admin-panel-wide">
+      <section class="admin-panel admin-panel-wide" id="panel-predictive-failure-score-fleet-wide" data-panel-title="Predictive Failure Score (Fleet-Wide)">
+        <div class="admin-panel-header">
+          <h3>Predictive Failure Score (Fleet-Wide)</h3>
+          <div class="admin-panel-actions">
+            <a class="refresh-btn" href="/api/failure-scores/summary?export=xlsx" target="_blank" rel="noopener">Export to Excel</a>
+            <button class="refresh-btn" id="failure-score-refresh-btn">Refresh</button>
+          </div>
+        </div>
+        <p class="panel-note">
+          Combines SMART disk wear/errors/temperature, machine age, WHEA memory errors, and battery wear (laptops)
+          into one risk score, sorted worst-first. Only signals a device has actually reported are counted.
+        </p>
+        <div class="table-container">
+          <table class="devices-table" id="failure-score-table">
+            <thead>
+              <tr><th>Hostname</th><th>Risk Score</th><th>Risk Band</th><th>Top Factor</th></tr>
+            </thead>
+            <tbody id="failure-score-table-body">
+              <tr><td colspan="4" class="inventory-empty">Loading...</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <section class="admin-panel admin-panel-wide" id="panel-capacity-planning-advisor" data-panel-title="Capacity Planning Advisor">
+        <div class="admin-panel-header">
+          <h3>Capacity Planning Advisor</h3>
+          <div class="admin-panel-actions">
+            <a class="refresh-btn" href="/api/capacity-advisor?export=xlsx" target="_blank" rel="noopener">Export to Excel</a>
+            <button class="refresh-btn" id="capacity-advisor-refresh-btn">Refresh</button>
+          </div>
+        </div>
+        <p class="panel-note">
+          Planned refresh/upgrade budgeting - separate from the Predictive Failure Score above (which flags hardware
+          actually breaking down). A healthy machine can still show up here if it's aging or capacity-constrained.
+        </p>
+        <div id="capacity-advisor-summary" class="panel-note"></div>
+        <div class="table-container">
+          <table class="devices-table" id="capacity-advisor-table">
+            <thead>
+              <tr><th>Hostname</th><th>Age</th><th>RAM</th><th>Recommendations</th></tr>
+            </thead>
+            <tbody id="capacity-advisor-table-body">
+              <tr><td colspan="4" class="inventory-empty">Loading...</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <section class="admin-panel admin-panel-wide" id="panel-energy-and-cost-report" data-panel-title="Energy &amp; Cost Report">
+        <div class="admin-panel-header">
+          <h3>Energy &amp; Cost Report</h3>
+          <div class="admin-panel-actions">
+            <a class="refresh-btn" href="/api/energy-report?export=xlsx" target="_blank" rel="noopener">Export to Excel</a>
+            <button class="refresh-btn" id="energy-report-refresh-btn">Refresh</button>
+          </div>
+        </div>
+        <p class="panel-note">
+          An ESTIMATE, not a measurement - no agent here meters real power draw. Hours on/off per device come from
+          actual telemetry reporting history; wattage and electricity cost below are assumptions you can adjust.
+        </p>
+        <div class="software-catalog-form">
+          <input type="number" id="energy-cost-per-kwh" placeholder="Cost per kWh ($)" step="0.01" min="0">
+          <input type="number" id="energy-active-watts" placeholder="Watts while on" step="1" min="0">
+          <input type="number" id="energy-off-watts" placeholder="Watts while off (standby)" step="1" min="0">
+          <button class="refresh-btn" id="energy-config-save-btn">Save Assumptions</button>
+        </div>
+        <div class="admin-panel-status" id="energy-config-status"></div>
+        <div id="energy-report-summary" class="panel-note"></div>
+        <div class="table-container">
+          <table class="devices-table" id="energy-report-table">
+            <thead><tr><th>Hostname</th><th>Hours On</th><th>Hours Off</th><th>Est. kWh</th><th>Est. Cost</th></tr></thead>
+            <tbody id="energy-report-table-body">
+              <tr><td colspan="5" class="inventory-empty">Loading...</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <section class="admin-panel admin-panel-wide" id="panel-maintenance-log-summary" data-panel-title="Maintenance Log Summary">
+        <div class="admin-panel-header">
+          <h3>Maintenance Log Summary</h3>
+          <div class="admin-panel-actions">
+            <a class="refresh-btn" href="/api/maintenance-log/summary?export=xlsx" target="_blank" rel="noopener">Export to Excel</a>
+            <button class="refresh-btn" id="maintenance-summary-refresh-btn">Refresh</button>
+          </div>
+        </div>
+        <div id="maintenance-summary-headline" class="panel-note"></div>
+        <div class="table-container">
+          <table class="devices-table" id="maintenance-mostrepaired-table">
+            <thead><tr><th>Hostname</th><th>Repair Count</th></tr></thead>
+            <tbody id="maintenance-mostrepaired-table-body">
+              <tr><td colspan="2" class="inventory-empty">Loading...</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <section class="admin-panel admin-panel-wide" id="panel-auto-remediation-policy-engine" data-panel-title="Auto-Remediation Policy Engine">
+        <div class="admin-panel-header">
+          <h3>Auto-Remediation Policy Engine</h3>
+          <div class="admin-panel-actions">
+            <label class="remediation-toggle" title="Master switch - if off, no rule ever fires, live or dry-run">
+              <input type="checkbox" id="remediation-enabled-toggle"> Enabled
+            </label>
+            <input type="number" id="remediation-cooldown-input" min="1" title="Cooldown (minutes) before the same rule can re-fire on the same device">
+            <button class="refresh-btn" id="remediation-save-btn">Save</button>
+          </div>
+        </div>
+        <div class="admin-panel-status" id="remediation-save-status"></div>
+        <div class="table-container">
+          <table class="devices-table" id="remediation-rules-table">
+            <thead>
+              <tr><th>Rule</th><th>Condition</th><th>Action</th><th>Rule Enabled</th><th>Mode</th></tr>
+            </thead>
+            <tbody id="remediation-rules-table-body">
+              <tr><td colspan="5" class="inventory-empty">Loading...</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <section class="admin-panel admin-panel-wide" id="panel-patch-deployment" data-panel-title="Patch Deployment">
+        <div class="admin-panel-header">
+          <h3>Patch Deployment</h3>
+          <div class="admin-panel-actions">
+            <label class="remediation-toggle" title="Master switch - if off, install_patches is refused entirely">
+              <input type="checkbox" id="patch-enabled-toggle"> Enabled
+            </label>
+            <button class="refresh-btn" id="patch-config-save-btn">Save</button>
+          </div>
+        </div>
+        <p class="panel-note">
+          Disabled by default. Once enabled, if any maintenance windows are defined below, patch installation is only
+          allowed inside one of them - technicians can still trigger it from a device's Remote Actions (same as
+          restart/software deploy), but only during a scheduled window. No window defined = unrestricted by time.
+          Installing patches never triggers an automatic reboot - that stays a separate, deliberate action.
+        </p>
+        <div class="software-catalog-form">
+          <select id="patch-window-day">
+            <option value="1">Monday</option>
+            <option value="2">Tuesday</option>
+            <option value="3">Wednesday</option>
+            <option value="4">Thursday</option>
+            <option value="5">Friday</option>
+            <option value="6">Saturday</option>
+            <option value="0">Sunday</option>
+          </select>
+          <input type="number" id="patch-window-start" min="0" max="23" placeholder="Start hour (0-23)">
+          <input type="number" id="patch-window-end" min="1" max="24" placeholder="End hour (1-24)">
+          <button class="refresh-btn" id="patch-window-add-btn">+ Add Window</button>
+        </div>
+        <ul class="baseline-list" id="patch-windows-list"></ul>
+        <div class="admin-panel-status" id="patch-config-status"></div>
+      </section>
+
+      <section class="admin-panel admin-panel-wide" id="panel-software-licenses-and-renewals" data-panel-title="Software Licenses &amp; Renewals">
+        <div class="admin-panel-header">
+          <h3>Software Licenses &amp; Renewals</h3>
+          <div class="admin-panel-actions">
+            <span id="license-waste-summary" class="license-waste-summary"></span>
+            <a class="refresh-btn" href="/api/licenses?export=xlsx" target="_blank" rel="noopener">Export to Excel</a>
+            <button class="refresh-btn" id="license-add-toggle-btn">+ Add License</button>
+          </div>
+        </div>
+        <div id="license-form" class="license-form hidden">
+          <input type="text" id="license-form-name" placeholder="Name (e.g. Adobe Acrobat)">
+          <input type="text" id="license-form-vendor" placeholder="Vendor (optional)">
+          <input type="text" id="license-form-pattern" placeholder="Match text (e.g. adobe acrobat)" title="Matched case-insensitively against installed software names">
+          <input type="number" id="license-form-seats" placeholder="Seats owned" min="0">
+          <input type="number" id="license-form-cost" placeholder="Cost/seat/year" min="0" step="0.01">
+          <input type="date" id="license-form-renewal" title="Renewal date">
+          <input type="text" id="license-form-notes" placeholder="Notes (optional)">
+          <button class="refresh-btn" id="license-form-save-btn">Save</button>
+          <button class="refresh-btn" id="license-form-cancel-btn">Cancel</button>
+        </div>
+        <div class="admin-panel-status" id="license-form-status"></div>
+        <div class="table-container">
+          <table class="devices-table" id="licenses-table">
+            <thead>
+              <tr><th>Name</th><th>Seats Used / Owned</th><th>Unused (Waste/yr)</th><th>Renewal</th><th></th></tr>
+            </thead>
+            <tbody id="licenses-table-body">
+              <tr><td colspan="5" class="inventory-empty">Loading...</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <div class="admin-panel-header license-subheader">
+          <h4>Detected Software Not Yet Tracked</h4>
+          <button class="refresh-btn" id="license-usage-refresh-btn">Refresh</button>
+        </div>
+        <div class="table-container">
+          <table class="devices-table" id="license-usage-table">
+            <thead><tr><th>Software</th><th>Devices</th><th></th></tr></thead>
+            <tbody id="license-usage-table-body"><tr><td colspan="3" class="inventory-empty">Loading...</td></tr></tbody>
+          </table>
+        </div>
+      </section>
+
+      <section class="admin-panel admin-panel-wide" id="panel-multi-site-and-remote-agents" data-panel-title="Multi-Site &amp; Remote Agents">
+        <div class="admin-panel-header">
+          <h3>Multi-Site &amp; Remote Agents</h3>
+          <div class="admin-panel-actions">
+            <button class="refresh-btn" id="remote-agent-add-toggle-btn">+ Add Remote Agent</button>
+          </div>
+        </div>
+        <p class="panel-note">
+          Every LAN machine keeps working with the existing shared agent token - this is only for machines reporting
+          from outside the LAN (branch offices, work-from-home) that need their own individually-revocable credential.
+        </p>
+        <div id="remote-agent-form" class="license-form hidden">
+          <input type="text" id="remote-agent-form-hostname" placeholder="Hostname (must match the agent's COMPUTERNAME)">
+          <input type="text" id="remote-agent-form-site" placeholder="Site (e.g. Branch - NYC, Remote/WFH)">
+          <input type="text" id="remote-agent-form-label" placeholder="Label (optional, e.g. whose laptop)">
+          <button class="refresh-btn" id="remote-agent-form-save-btn">Generate Token</button>
+          <button class="refresh-btn" id="remote-agent-form-cancel-btn">Cancel</button>
+        </div>
+        <div class="admin-panel-status" id="remote-agent-form-status"></div>
+        <div class="table-container">
+          <table class="devices-table" id="remote-agents-table">
+            <thead>
+              <tr><th>Hostname</th><th>Site</th><th>Label</th><th>Created</th><th>Last Used</th><th>Status</th><th></th></tr>
+            </thead>
+            <tbody id="remote-agents-table-body">
+              <tr><td colspan="7" class="inventory-empty">Loading...</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <section class="admin-panel admin-panel-wide" id="panel-rest-api-and-webhooks" data-panel-title="REST API &amp; Webhooks">
+        <div class="admin-panel-header">
+          <h3>REST API &amp; Webhooks</h3>
+          <div class="admin-panel-actions">
+            <button class="refresh-btn" id="apikey-add-toggle-btn">+ Generate API Key</button>
+          </div>
+        </div>
+        <p class="panel-note">
+          A read-only, versioned REST API for external tools - GET <code>/api/v1/devices</code>,
+          <code>/api/v1/devices/:hostname</code>, <code>/api/v1/devices/:hostname/history</code>, and
+          <code>/api/v1/fleet-summary</code>, authenticated with <code>Authorization: Bearer &lt;key&gt;</code>.
+          Nothing under <code>/api/v1/</code> can change fleet state. Outbound webhooks for status changes,
+          incidents, and security anomalies are configured separately under Alert dispatch (SMTP/webhook config) -
+          this key only controls who can pull data in.
+        </p>
+        <div id="apikey-form" class="license-form hidden">
+          <input type="text" id="apikey-form-name" placeholder="What is this key for? (e.g. ITSM integration)">
+          <button class="refresh-btn" id="apikey-form-save-btn">Generate Key</button>
+          <button class="refresh-btn" id="apikey-form-cancel-btn">Cancel</button>
+        </div>
+        <div class="admin-panel-status" id="apikey-form-status"></div>
+        <div class="table-container">
+          <table class="devices-table" id="apikeys-table">
+            <thead><tr><th>Name</th><th>Created By</th><th>Created</th><th>Last Used</th><th>Status</th><th></th></tr></thead>
+            <tbody id="apikeys-table-body">
+              <tr><td colspan="6" class="inventory-empty">Loading...</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <section class="admin-panel admin-panel-wide" id="panel-software-deployment-catalog" data-panel-title="Software Deployment Catalog">
+        <div class="admin-panel-header">
+          <h3>Software Deployment Catalog</h3>
+        </div>
+        <p class="panel-note">
+          Packages here are what technicians can install/uninstall from the fleet grid and device drawer - a technician
+          can only pick a package by name, never author the install/uninstall command itself.
+        </p>
+        <div class="software-catalog-form">
+          <input type="text" id="catalog-name-input" placeholder="Display name (e.g. 7-Zip 23.01)">
+          <input type="text" id="catalog-install-input" placeholder="Install command (e.g. msiexec /i \\share\7zip.msi /qn)">
+          <input type="text" id="catalog-uninstall-input" placeholder="Uninstall command">
+          <button class="refresh-btn" id="catalog-add-btn">Add Package</button>
+        </div>
+        <div class="admin-panel-status" id="catalog-form-status"></div>
+        <div class="table-container">
+          <table class="devices-table" id="software-catalog-table">
+            <thead><tr><th>Package</th><th>Install Command</th><th>Uninstall Command</th><th></th></tr></thead>
+            <tbody id="software-catalog-table-body">
+              <tr><td colspan="4" class="inventory-empty">Loading...</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <section class="admin-panel admin-panel-wide" id="panel-location-map" data-panel-title="Location Map">
+        <div class="admin-panel-header">
+          <h3>Location Map</h3>
+          <div class="admin-panel-actions">
+            <input type="text" id="location-map-filter" placeholder="Filter by site, building, floor...">
+            <a class="refresh-btn" id="location-map-export-link" href="/api/device-locations?export=xlsx" target="_blank" rel="noopener">Export to Excel</a>
+            <button class="refresh-btn" id="location-map-refresh-btn">Refresh</button>
+          </div>
+        </div>
+        <div class="table-container">
+          <table class="devices-table" id="location-map-table">
+            <thead>
+              <tr><th>Hostname</th><th>Department</th><th>Site</th><th>Building</th><th>Floor</th><th>Block</th><th>Desk</th></tr>
+            </thead>
+            <tbody id="location-map-table-body">
+              <tr><td colspan="7" class="inventory-empty">Loading...</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <section class="admin-panel admin-panel-wide" id="panel-network-health-map" data-panel-title="Network Health Map">
+        <div class="admin-panel-header">
+          <h3>Network Health Map</h3>
+          <div class="admin-panel-actions">
+            <button class="refresh-btn" id="network-health-refresh-btn">Refresh</button>
+          </div>
+        </div>
+        <p class="panel-note">
+          Built from telemetry every agent already reports - no SNMP/topology discovery. Subnets are approximated
+          from IP address (first three octets), not a real subnet-mask lookup.
+        </p>
+        <div id="network-health-summary" class="panel-note"></div>
+        <div class="admin-panel-header license-subheader"><h4>Subnets (worst first)</h4></div>
+        <div class="table-container">
+          <table class="devices-table" id="network-subnets-table">
+            <thead><tr><th>Subnet</th><th>Devices</th><th>Offline %</th><th>Weak Signal %</th></tr></thead>
+            <tbody id="network-subnets-table-body">
+              <tr><td colspan="4" class="inventory-empty">Loading...</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <div class="admin-panel-header license-subheader"><h4>Congested WiFi Channels</h4></div>
+        <div class="table-container">
+          <table class="devices-table" id="network-channels-table">
+            <thead><tr><th>Channel</th><th>Devices</th><th>Weak Signal %</th></tr></thead>
+            <tbody id="network-channels-table-body">
+              <tr><td colspan="3" class="inventory-empty">Loading...</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <section class="admin-panel admin-panel-wide" id="panel-printer-and-shared-device-monitoring" data-panel-title="Printer &amp; Shared-Device Monitoring">
+        <div class="admin-panel-header">
+          <h3>Printer &amp; Shared-Device Monitoring</h3>
+          <div class="admin-panel-actions">
+            <a class="refresh-btn" href="/api/printer-monitoring?export=xlsx" target="_blank" rel="noopener">Export to Excel</a>
+            <button class="refresh-btn" id="printer-monitoring-refresh-btn">Refresh</button>
+          </div>
+        </div>
+        <p class="panel-note">
+          Print queue health from managed PCs (Get-Printer/Get-PrintJob) - a shared printer installed on several PCs
+          shows up once per PC, not deduplicated to one physical device. Standalone network print appliances with no
+          PC in front of them aren't visible here (that would need SNMP polling, not built).
+        </p>
+        <div id="printer-monitoring-summary" class="panel-note"></div>
+        <div class="table-container">
+          <table class="devices-table" id="printer-monitoring-table">
+            <thead><tr><th>Hostname</th><th>Printer</th><th>Status</th><th>Jobs Queued</th><th>Stuck Jobs</th></tr></thead>
+            <tbody id="printer-monitoring-table-body">
+              <tr><td colspan="5" class="inventory-empty">Loading...</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <section class="admin-panel admin-panel-wide" id="panel-idle-assets" data-panel-title="Idle Assets">
+        <div class="admin-panel-header">
+          <h3>Idle Assets</h3>
+          <div class="admin-panel-actions">
+            <button class="refresh-btn" id="idle-config-toggle-btn">Business Hours</button>
+            <a class="refresh-btn" id="idle-export-link" href="/api/idle-assets?export=xlsx" target="_blank" rel="noopener">Export to Excel</a>
+            <button class="refresh-btn" id="idle-refresh-btn">Refresh</button>
+          </div>
+        </div>
+        <p class="panel-note">
+          Offline time is measured against business hours only - a machine off overnight or on a weekend does not
+          count as idle. Ranked worst-first (most idle over the last 90 days) so a redeploy-or-sell decision can be
+          made from this screen alone.
+        </p>
+        <div id="idle-config-form" class="license-form hidden">
+          <label><input type="checkbox" class="idle-workday-cb" value="1"> Mon</label>
+          <label><input type="checkbox" class="idle-workday-cb" value="2"> Tue</label>
+          <label><input type="checkbox" class="idle-workday-cb" value="3"> Wed</label>
+          <label><input type="checkbox" class="idle-workday-cb" value="4"> Thu</label>
+          <label><input type="checkbox" class="idle-workday-cb" value="5"> Fri</label>
+          <label><input type="checkbox" class="idle-workday-cb" value="6"> Sat</label>
+          <label><input type="checkbox" class="idle-workday-cb" value="0"> Sun</label>
+          <input type="number" id="idle-start-hour" min="0" max="23" placeholder="Start hour (0-23)">
+          <input type="number" id="idle-end-hour" min="1" max="24" placeholder="End hour (1-24)">
+          <button class="refresh-btn" id="idle-config-save-btn">Save</button>
+        </div>
+        <div class="admin-panel-status" id="idle-config-status"></div>
+        <div class="table-container">
+          <table class="devices-table" id="idle-assets-table">
+            <thead>
+              <tr>
+                <th>Hostname</th><th>Status</th><th>Offline (30d)</th><th>Offline (90d)</th>
+                <th>Location</th><th>Hardware</th>
+              </tr>
+            </thead>
+            <tbody id="idle-assets-table-body">
+              <tr><td colspan="6" class="inventory-empty">Loading...</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <section class="admin-panel admin-panel-wide" id="panel-warranty-claims" data-panel-title="Warranty Claims">
+        <div class="admin-panel-header">
+          <h3>Warranty Claims</h3>
+          <div class="admin-panel-actions">
+            <a class="refresh-btn" href="/api/warranty-claims?export=xlsx" target="_blank" rel="noopener">Export to Excel</a>
+            <button class="refresh-btn" id="warranty-refresh-btn">Refresh</button>
+          </div>
+        </div>
+        <p class="panel-note">
+          Devices still under warranty (per the purchase/warranty dates entered on each device) showing a real
+          failure symptom - WHEA memory errors, disk read errors, or a drive at end of life. Sorted by soonest
+          warranty expiry. No vendor API integration - this assembles the claim details, filing is still manual.
+        </p>
+        <div class="table-container">
+          <table class="devices-table" id="warranty-claims-table">
+            <thead>
+              <tr><th>Hostname</th><th>Manufacturer / Model</th><th>Serial</th><th>Warranty Expires</th><th>Symptoms</th><th></th></tr>
+            </thead>
+            <tbody id="warranty-claims-table-body">
+              <tr><td colspan="6" class="inventory-empty">Loading...</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <section class="admin-panel admin-panel-wide" id="panel-spare-parts-and-reorder-suggestions" data-panel-title="Spare Parts &amp; Reorder Suggestions">
+        <div class="admin-panel-header">
+          <h3>Spare Parts &amp; Reorder Suggestions</h3>
+          <div class="admin-panel-actions">
+            <a class="refresh-btn" href="/api/spare-parts?export=xlsx" target="_blank" rel="noopener">Export to Excel</a>
+            <button class="refresh-btn" id="sparepart-add-toggle-btn">+ Add Part</button>
+          </div>
+        </div>
+        <p class="panel-note">
+          Reorder quantity = safety threshold + one unit per device currently at High/Critical failure risk for that
+          component (from the Predictive Failure Score). PSU has no telemetry signal anywhere in this system, so it
+          only ever gets a plain low-stock check, never a fabricated risk count.
+        </p>
+        <div id="sparepart-form" class="license-form hidden">
+          <input type="text" id="sparepart-form-name" placeholder="Name (e.g. 16GB DDR4 SODIMM)">
+          <select id="sparepart-form-category">
+            <option value="ram">RAM</option>
+            <option value="ssd">SSD</option>
+            <option value="hdd">HDD</option>
+            <option value="psu">PSU</option>
+            <option value="battery">Battery</option>
+            <option value="other">Other</option>
+          </select>
+          <input type="number" id="sparepart-form-qty" placeholder="Qty on hand" min="0">
+          <input type="number" id="sparepart-form-threshold" placeholder="Reorder threshold" min="0">
+          <input type="number" id="sparepart-form-cost" placeholder="Cost/unit" min="0" step="0.01">
+          <input type="text" id="sparepart-form-notes" placeholder="Notes (optional)">
+          <button class="refresh-btn" id="sparepart-form-save-btn">Save</button>
+          <button class="refresh-btn" id="sparepart-form-cancel-btn">Cancel</button>
+        </div>
+        <div class="admin-panel-status" id="sparepart-form-status"></div>
+        <div class="table-container">
+          <table class="devices-table" id="spareparts-table">
+            <thead>
+              <tr><th>Name</th><th>Category</th><th>On Hand</th><th>Threshold</th><th>At-Risk Devices</th><th>Suggested Reorder</th><th></th></tr>
+            </thead>
+            <tbody id="spareparts-table-body">
+              <tr><td colspan="7" class="inventory-empty">Loading...</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <section class="admin-panel admin-panel-wide" id="panel-configuration-baseline-and-drift-detection" data-panel-title="Configuration Baseline &amp; Drift Detection">
+        <div class="admin-panel-header">
+          <h3>Configuration Baseline &amp; Drift Detection</h3>
+          <div class="admin-panel-actions">
+            <a class="refresh-btn" href="/api/baseline/drift?export=xlsx" target="_blank" rel="noopener">Export to Excel</a>
+            <button class="refresh-btn" id="baseline-save-btn">Save Baseline</button>
+            <button class="refresh-btn" id="baseline-drift-refresh-btn">Refresh Drift Report</button>
+          </div>
+        </div>
+        <div class="admin-panel-status" id="baseline-save-status"></div>
+
+        <div class="baseline-columns">
+          <div class="baseline-list-editor">
+            <h4>Required Software</h4>
+            <div class="baseline-add-row">
+              <input type="text" id="baseline-required-name" placeholder="Display name">
+              <input type="text" id="baseline-required-pattern" placeholder="Match text">
+              <button class="refresh-btn" id="baseline-required-add-btn">Add</button>
+            </div>
+            <ul class="baseline-list" id="baseline-required-list"></ul>
+          </div>
+
+          <div class="baseline-list-editor">
+            <h4>Disallowed Software</h4>
+            <div class="baseline-add-row">
+              <input type="text" id="baseline-disallowed-name" placeholder="Display name">
+              <input type="text" id="baseline-disallowed-pattern" placeholder="Match text">
+              <button class="refresh-btn" id="baseline-disallowed-add-btn">Add</button>
+            </div>
+            <ul class="baseline-list" id="baseline-disallowed-list"></ul>
+          </div>
+
+          <div class="baseline-list-editor">
+            <h4>Expected Services</h4>
+            <p class="panel-note">Name must match one of agent.ps1's monitored services.</p>
+            <div class="baseline-add-row">
+              <input type="text" id="baseline-service-name" placeholder="Service name (e.g. Spooler)">
+              <select id="baseline-service-state">
+                <option value="Running">Running</option>
+                <option value="Stopped">Stopped</option>
+              </select>
+              <button class="refresh-btn" id="baseline-service-add-btn">Add</button>
+            </div>
+            <ul class="baseline-list" id="baseline-service-list"></ul>
+          </div>
+
+          <div class="baseline-list-editor">
+            <h4>Baseline OS Build</h4>
+            <p class="panel-note">A substring expected in every device's reported OS build. Leave blank to disable.</p>
+            <input type="text" id="baseline-os-build" placeholder="e.g. 19045">
+          </div>
+        </div>
+
+        <div class="admin-panel-header license-subheader">
+          <h4>Drift Report</h4>
+        </div>
+        <div class="table-container">
+          <table class="devices-table" id="baseline-drift-table">
+            <thead><tr><th>Hostname</th><th>Status</th><th>Findings</th></tr></thead>
+            <tbody id="baseline-drift-table-body">
+              <tr><td colspan="3" class="inventory-empty">Loading...</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <section class="admin-panel admin-panel-wide" id="panel-sla-and-reliability-scoring" data-panel-title="SLA &amp; Reliability Scoring">
+        <div class="admin-panel-header">
+          <h3>SLA &amp; Reliability Scoring</h3>
+          <div class="admin-panel-actions">
+            <a class="refresh-btn" href="/api/sla/summary?export=xlsx" target="_blank" rel="noopener">Export to Excel</a>
+            <button class="refresh-btn" id="sla-refresh-btn">Refresh</button>
+          </div>
+        </div>
+        <p class="panel-note">
+          Rolling 30-day window. Incidents are only tracked from when this feature was deployed - scores start at
+          100% and reflect real history as it accumulates, not backfilled data.
+        </p>
+        <div class="table-container">
+          <table class="devices-table" id="sla-table">
+            <thead>
+              <tr><th>Hostname</th><th>Reliability Score</th><th>Uptime</th><th>Incidents (30d)</th><th>MTTR</th></tr>
+            </thead>
+            <tbody id="sla-table-body">
+              <tr><td colspan="5" class="inventory-empty">Loading...</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <section class="admin-panel admin-panel-wide" id="panel-security-anomalies" data-panel-title="Security Anomalies">
+        <div class="admin-panel-header">
+          <h3>Security Anomalies</h3>
+          <div class="admin-panel-actions">
+            <a class="refresh-btn" href="/api/security-anomalies?export=xlsx" target="_blank" rel="noopener">Export to Excel</a>
+            <button class="refresh-btn" id="security-anomalies-refresh-btn">Refresh</button>
+          </div>
+        </div>
+        <p class="panel-note">
+          Fires the moment a device's security posture gets WORSE between two extended-inventory reports - BitLocker
+          turned off, antivirus disappeared, a firewall profile disabled, or a new local admin account appeared.
+          A device that's simply been non-compliant for a while (see the Compliance panel above) won't show up here
+          repeatedly - only the transition does.
+        </p>
+        <div class="table-container">
+          <table class="devices-table" id="security-anomalies-table">
+            <thead><tr><th>Time</th><th>Hostname</th><th>Anomaly</th><th>Detail</th></tr></thead>
+            <tbody id="security-anomalies-table-body">
+              <tr><td colspan="4" class="inventory-empty">Loading...</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <section class="admin-panel admin-panel-wide" id="panel-remote-sessions" data-panel-title="Remote Sessions">
+        <div class="admin-panel-header">
+          <h3>Remote Sessions</h3>
+          <div class="admin-panel-actions">
+            <button class="refresh-btn" id="remote-sessions-refresh-btn">Refresh</button>
+          </div>
+        </div>
+        <p class="panel-note">
+          Every remote screen view/control session ever requested, regardless of outcome - approved, declined,
+          timed out, or ended. Sessions are not recorded - this is a metadata audit trail only.
+        </p>
+        <div class="table-container">
+          <table class="devices-table" id="remote-sessions-table">
+            <thead><tr><th>Requested</th><th>Hostname</th><th>Requested By</th><th>Status</th><th>Consent</th></tr></thead>
+            <tbody id="remote-sessions-table-body">
+              <tr><td colspan="5" class="inventory-empty">Loading...</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <section class="admin-panel admin-panel-wide" id="panel-audit-log" data-panel-title="Audit Log">
         <div class="admin-panel-header">
           <h3>Audit Log</h3>
           <div class="admin-panel-actions">
             <input type="text" id="audit-hostname-filter" placeholder="Filter by hostname...">
+            <a class="refresh-btn" id="audit-export-link" href="/api/audit-log?export=xlsx" target="_blank" rel="noopener">Export to Excel</a>
             <button class="refresh-btn" id="audit-refresh-btn">Refresh</button>
           </div>
         </div>
         <div class="table-container">
           <table class="devices-table" id="audit-table">
             <thead>
-              <tr><th>Time</th><th>User</th><th>Hostname</th><th>Action</th><th>Params</th><th>Result</th></tr>
+              <tr><th>Time</th><th>User</th><th>Hostname</th><th>Action</th><th>Params</th><th>Result</th><th></th></tr>
             </thead>
             <tbody id="audit-table-body">
-              <tr><td colspan="6" class="inventory-empty">No actions logged yet.</td></tr>
+              <tr><td colspan="7" class="inventory-empty">No actions logged yet.</td></tr>
             </tbody>
           </table>
         </div>
       </section>
+
+      <section class="admin-panel admin-panel-wide" id="panel-license-and-activation" data-panel-title="License &amp; Activation">
+        <div class="admin-panel-header">
+          <h3>License &amp; Activation</h3>
+        </div>
+        <div id="license-panel-status-line" class="panel-note">Loading license status...</div>
+        <div class="license-activation-form">
+          <textarea id="license-panel-key-input" placeholder="Paste a new license key here to activate or renew..." rows="3"></textarea>
+          <button class="refresh-btn" id="license-panel-activate-btn">Activate License</button>
+        </div>
+        <div class="admin-panel-status" id="license-panel-status"></div>
+      </section>
     </div>
     <!-- ============ END REPORTS & AUDIT VIEW ============ -->
 
+      </div><!-- .content -->
+    </div><!-- .main -->
+  </div><!-- .app -->
+
+  <!-- C2/C5 ($10,000 plan): license/trial lockout screen - shown in place of
+       the dashboard once a trial or license has expired -->
+  <div class="license-lockout hidden" id="license-lockout">
+    <div class="license-lockout-card">
+      <h2>License Required</h2>
+      <p id="license-lockout-message">Your trial has expired.</p>
+      <div id="license-lockout-admin-form" class="hidden">
+        <textarea id="license-key-input" placeholder="Paste your license key here..." rows="3"></textarea>
+        <button class="refresh-btn" id="license-activate-btn">Activate License</button>
+        <div class="admin-panel-status" id="license-lockout-status"></div>
+      </div>
+    </div>
   </div>
-  <script src="app.js?v=1.2.0"></script>
+
+  <!-- A2 ($10,000 plan): Ctrl+K command palette - jump to any machine, panel, or action -->
+  <div class="command-palette-overlay hidden" id="command-palette-overlay">
+    <div class="command-palette" id="command-palette" role="dialog" aria-label="Command palette">
+      <div class="command-palette-input-row">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+          <circle cx="11" cy="11" r="8" stroke="currentColor" stroke-width="2"/>
+          <line x1="21" y1="21" x2="16.65" y2="16.65" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>
+        </svg>
+        <input type="text" id="command-palette-input" placeholder="Jump to a machine, panel, or action...." autocomplete="off">
+        <kbd class="command-palette-esc">ESC</kbd>
+      </div>
+      <div class="command-palette-results" id="command-palette-results">
+        <!-- Dynamically populated: grouped Machines / Panels / Actions -->
+      </div>
+      <div class="command-palette-footer">
+        <span><kbd>&uarr;</kbd><kbd>&darr;</kbd> navigate</span>
+        <span><kbd>&crarr;</kbd> select</span>
+        <span><kbd>esc</kbd> close</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- B5 ($10,000 plan): first-run guided tour -->
+  <div class="tour-overlay hidden" id="tour-overlay">
+    <div class="tour-spotlight" id="tour-spotlight"></div>
+    <div class="tour-tooltip" id="tour-tooltip">
+      <div class="tour-tooltip-step" id="tour-step-counter"></div>
+      <h4 id="tour-tooltip-title"></h4>
+      <p id="tour-tooltip-body"></p>
+      <div class="tour-tooltip-actions">
+        <button class="tour-skip-btn" id="tour-skip-btn">Skip tour</button>
+        <button class="refresh-btn" id="tour-next-btn">Next</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="app.js?v=2.0.1"></script>
 </body>
 </html>

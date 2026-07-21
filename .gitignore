@@ -12,9 +12,43 @@ non_domain_device_inventory/
 server/certs/
 server/telemetry_history.db
 server/telemetry_history.db-*
+server/telemetry_demo.db
+server/telemetry_demo.db-*
+server/devices_demo.json
 server/users.json
 server/session_secret.txt
 server/alerts_config.json
 server/reports_config.json
 server/reports/
+server/remediation_config.json
+server/baseline_config.json
+server/business_hours_config.json
+server/license_secret.txt
+server/license_state.json
+server/license_secret_demo.txt
+server/license_state_demo.json
+server/energy_config.json
+server/patch_config.json
 
+# Temp / scratch scripts (one-off fixup tools)
+server/check_inventory.py
+server/fix_generic_inventory.py
+server/populate_all_629_bssids.py
+server/quick_fix.py
+server/restore_all_online.py
+server/seed_all_inventory.py
+server/seed_software_catalog.py
+server/seed_wifi_bssid.py
+server/update_bs_16slots.py
+server/update_bs_ram.py
+server/devices_db.json.bak
+
+# Backup directories
+_backup_*/
+
+# Microsoft Office temp files
+~$*
+
+# Python cache
+__pycache__/
+*.pyc
