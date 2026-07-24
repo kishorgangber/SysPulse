@@ -18,7 +18,7 @@ $destShare = "\\$ComputerName\C$"
 try {
     cmd.exe /c "net use $destShare $password /user:$username /y" 2>&1 | Out-Null
 
-    $msg = "This PC will restart in $DelaySeconds seconds (requested via AeroFleet dashboard). Please save your work now."
+    $msg = "This PC will restart in $DelaySeconds seconds (requested via SysPulse dashboard). Please save your work now."
     $result = cmd.exe /c "shutdown /r /m \\$ComputerName /t $DelaySeconds /c `"$msg`"" 2>&1
     $shutdownExitCode = $LASTEXITCODE
 

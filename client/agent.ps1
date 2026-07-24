@@ -37,7 +37,7 @@ $ApiToken = "***REMOVED-EXPOSED-AGENT-TOKEN***"
 # certificate and rejects anything else, including a validly-issued cert from a
 # different source. This is real pinning, not a blanket "ignore all SSL errors" bypass,
 # so a man-in-the-middle presenting any other certificate is refused.
-$PinnedCertThumbprint = "D28D820454058129DF8225022CA1B915FBE48517"
+$PinnedCertThumbprint = "BD5529F1D4AE0C6D95B77560FB3E6FA6EE941EE9"
 
 [System.Net.ServicePointManager]::SecurityProtocol = [System.Net.SecurityProtocolType]::Tls12
 $certValidationCallback = {
@@ -357,12 +357,14 @@ while ($true) {
             }
         }
 
-        # Extended Wi-Fi Location Parsing (BSSID, SSID, Signal)
+        # Extended Wi-Fi Location Parsing (BSSID, SSID, Signal, Channel, Band)
         $bssid = ""
+        $wifi_channel = $null
+        $wifi_band = ""
         try {
             $wlanLines = netsh wlan show interfaces
             foreach ($line in $wlanLines) {
-                if ($line -match '^\s*BSSID\s*:\s*(.+)$') {
+                if ($line -match 'BSSID\s*:\s*(.+)$') {
                     $bssid = $matches[1].Trim()
                 }
                 if (-not $wifi_ssid -and $line -match '^\s*SSID\s*:\s*(.+)$') {
@@ -371,8 +373,45 @@ while ($true) {
                 if (-not $wifi_signal -and $line -match '^\s*Signal\s*:\s*(\d+)%') {
                     $wifi_signal = [int]$matches[1]
                 }
+                if ($line -match '^\s*Channel\s*:\s*(\d+)') {
+                    $wifi_channel = [int]$matches[1]
+                }
+                if ($line -match '^\s*Band\s*:\s*(.+)$') {
+                    $wifi_band = $matches[1].Trim()
+                }
             }
         } catch {}
+
+        # Vector 1: Default Gateway Router MAC Discovery (Works under SYSTEM context & bypasses Location Privacy)
+        if (-not $bssid) {
+            try {
+                $route = Get-NetRoute -DestinationPrefix '0.0.0.0/0' -ErrorAction SilentlyContinue | Select-Object -First 1
+                if ($route) {
+                    $gwIp = $route.NextHop
+                    $neighbor = Get-NetNeighbor -IPAddress $gwIp -ErrorAction SilentlyContinue | Select-Object -First 1
+                    if ($neighbor -and $neighbor.LinkLayerAddress) {
+                        $bssid = ($neighbor.LinkLayerAddress -replace '-', ':').ToLower()
+                    }
+                }
+            } catch {}
+        }
+
+        # Fallback BSSID check if netsh show interfaces didn't report it
+        if (-not $bssid -and ($wifi_status -eq "Connected" -or $wifi_ssid)) {
+            try {
+                $netLines = netsh wlan show networks mode=bssid
+                $currentSsid = ""
+                foreach ($l in $netLines) {
+                    if ($l -match '^\s*SSID\s*\d*\s*:\s*(.+)$') {
+                        $currentSsid = $matches[1].Trim()
+                    }
+                    if (($currentSsid -eq $wifi_ssid -or -not $currentSsid) -and $l -match 'BSSID\s*\d*\s*:\s*([0-9a-fA-F:-]{17})') {
+                        $bssid = $matches[1].Trim()
+                        if ($currentSsid -eq $wifi_ssid) { break }
+                    }
+                }
+            } catch {}
+        }
 
         # 7. Drive Storage Info
         $disk_info = @()
@@ -452,6 +491,16 @@ while ($true) {
         $reportResponse = Invoke-RestMethod -Uri $ServerURL -Method Post -Body $json -Headers $headers -TimeoutSec 10
         Write-Host "[$((Get-Date).ToString('yyyy-MM-dd HH:mm:ss'))] Telemetry sent successfully." -ForegroundColor Green
 
+        # Heartbeat: written ONLY on a confirmed successful report, not merely on
+        # completing the loop iteration. launch_agent.bat's health check trusts this
+        # file's age to mean "actually reporting", not just "process alive" - an
+        # agent stuck failing every cycle (wrong server URL, stale pinned cert,
+        # revoked token) must NOT look healthy, or the watchdog will never restart
+        # it and the machine goes silently, permanently dark. A single transient
+        # failure still self-heals well before the watchdog's 3-minute staleness
+        # check even looks, since the next 5-second cycle refreshes it on success.
+        try { Get-Date -Format "o" | Out-File -FilePath $HeartbeatFile -Force -ErrorAction SilentlyContinue } catch {}
+
         # D3: the server piggybacks a pending remote-session check on this
         # SAME response rather than a separate poll - see Start-RemoteSessionHandlerIfNeeded above.
         if ($reportResponse.remoteSession) {
@@ -461,11 +510,6 @@ while ($true) {
     catch {
         Write-Host "[$((Get-Date).ToString('yyyy-MM-dd HH:mm:ss'))] Telemetry send failed: $($_.Exception.Message)" -ForegroundColor Red
     }
-
-    # Heartbeat: only reached if this iteration completed (didn't hang inside the
-    # try block above). launch_agent.bat uses this file's age to tell a genuinely
-    # hung agent process apart from one that's alive and simply between reports.
-    try { Get-Date -Format "o" | Out-File -FilePath $HeartbeatFile -Force -ErrorAction SilentlyContinue } catch {}
 
     # Extended inventory (Phase 2) - runs on its own slow cadence, entirely separate
     # from the fast telemetry above. Wrapped so a failure here never affects the main
@@ -490,8 +534,8 @@ while ($true) {
 # SIG # Begin signature block
 # MIIGEAYJKoZIhvcNAQcCoIIGATCCBf0CAQExDzANBglghkgBZQMEAgEFADB5Bgor
 # BgEEAYI3AgEEoGswaTA0BgorBgEEAYI3AgEeMCYCAwEAAAQQH8w7YFlLCE63JNLG
-# KX7zUQIBAAIBAAIBAAIBAAIBADAxMA0GCWCGSAFlAwQCAQUABCAvZ/GCiqFM/R2f
-# tESkBvGv1BCdhRbfV8J4/g94iJtp8KCCA1wwggNYMIICQKADAgECAhBNs6ZaLKPA
+# KX7zUQIBAAIBAAIBAAIBAAIBADAxMA0GCWCGSAFlAwQCAQUABCCCcCqZJ74BSXQP
+# 1EzgrTX777F1BmBtN4GAFYUY4Nz/TaCCA1wwggNYMIICQKADAgECAhBNs6ZaLKPA
 # gkEaihEv6qknMA0GCSqGSIb3DQEBCwUAMEQxCzAJBgNVBAYTAklOMRQwEgYDVQQK
 # DAtLRyBJbnRlcm5hbDEfMB0GA1UEAwwWQWVyb0ZsZWV0IENvZGUgU2lnbmluZzAe
 # Fw0yNjA3MTYxMDQ3NTRaFw0zMTA3MTYxMDU3NTNaMEQxCzAJBgNVBAYTAklOMRQw
@@ -514,11 +558,11 @@ while ($true) {
 # ZSBTaWduaW5nAhBNs6ZaLKPAgkEaihEv6qknMA0GCWCGSAFlAwQCAQUAoIGEMBgG
 # CisGAQQBgjcCAQwxCjAIoAKAAKECgAAwGQYJKoZIhvcNAQkDMQwGCisGAQQBgjcC
 # AQQwHAYKKwYBBAGCNwIBCzEOMAwGCisGAQQBgjcCARUwLwYJKoZIhvcNAQkEMSIE
-# ICp5DTkCr45CJmqaC4dXkx84Ei8qwiCKaKNXrKBqqdq3MA0GCSqGSIb3DQEBAQUA
-# BIIBAC5nmQDhHI51O/Lnwx39jUdTLBmz5gxTFDdJq3gG6QGe3HLxbY81RPwRyRXQ
-# c1EFjdN9x6VD2s60fEBY11Q4CWw3Z9d8ejfQIOD2fgIC35rEisilMqwsos5aMaKd
-# KZ3GL/4YxhhvFXwEE2f54m1ciU9UbDiKOYjP6LLHoOR8AxPSn5WeBDSTpydRFfWf
-# HbvtGg+9rjn7F7XSPclSKjJdl/sLk3LMWVsRApDjYndzHEy09ytDFkKMUUtfIAmz
-# wdZPRhf9EJe04VMTma4nFBK+2ZyKPt/8Jwn7OgG/fghaMpaIBpcDpsDaqIOCtqGh
-# MU5YxeR7L6LGD8PXa7lkkjHdHos=
+# ICAj4nkUB4dF/4G4iXvxBWtr+QPSdJv0FHBtrH2updguMA0GCSqGSIb3DQEBAQUA
+# BIIBAKIhKoXDMwlv24ubnB9dRAyTzM2lc7IlJ6y5A2Nmps4MgZcl5Y0mCOmk0/lJ
+# cRv9/fQHsXULLDBNUpQzS2m9x19omsp6Rf7QWv5X7lAIIJ/GoVUhQQR8A+DX+vcC
+# wNItoiLpV8n+OTw0qBmJKOsJI0WOZJ0CnPtWd3xUId+2nufmBUQrRLjoVk4gGJPt
+# Tf4iBrGrK0xmG5Dx8pCk122+cUGTSQfOodzNJNLZdRRAlfVtAuHecFJX/ZVkoLzp
+# DO2acXbXqszPLooL0WJUsalx9Wp+kFVnR7YfrHDMdkeznlK2uy5+FKBcLfqcn1oT
+# TbdsDtYKg1dtnD0bomh88YYeW50=
 # SIG # End signature block

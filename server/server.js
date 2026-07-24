@@ -484,14 +484,52 @@ app.post('/api/report', requireAgentToken, (req, res) => {
   const prevDev = devices[deviceId];
   const previousBlock = prevDev ? (prevDev.block || prevDev.building) : null;
   
+  // Preserve existing Wi-Fi location parameters from prevDev if payload is missing them
+  if (!device.bssid && prevDev && prevDev.bssid) {
+    device.bssid = prevDev.bssid;
+  }
+  if (!device.wifi_channel && prevDev && prevDev.wifi_channel) {
+    device.wifi_channel = prevDev.wifi_channel;
+  }
+  if (!device.wifi_band && prevDev && prevDev.wifi_band) {
+    device.wifi_band = prevDev.wifi_band;
+  }
+  if (!device.block && prevDev && prevDev.block) {
+    device.block = prevDev.block;
+  }
+  if (!device.floor && prevDev && prevDev.floor) {
+    device.floor = prevDev.floor;
+  }
+  if (!device.ap_name && prevDev && prevDev.ap_name) {
+    device.ap_name = prevDev.ap_name;
+  }
+  if (!device.location_confidence && prevDev && prevDev.location_confidence) {
+    device.location_confidence = prevDev.location_confidence;
+  }
+
+  // Resolve AP Location by BSSID if present
   if (device.bssid) {
     const apLoc = telemetryDb.getApLocation(device.bssid);
     if (apLoc) {
       device.block = apLoc.block_name;
       device.floor = apLoc.floor_level || device.floor;
       device.ap_name = apLoc.access_point_name;
+      device.location_confidence = apLoc.confidence || device.location_confidence;
     }
   }
+
+  // Auto-resolve BSSID & location if device is connected to Wi-Fi but BSSID is missing or unspecified
+  if (!device.bssid && (device.wifi_status === 'Connected' || device.wifi_ssid || device.ssid)) {
+    const resolvedAp = telemetryDb.getApForSsidOrSubnet(device.wifi_ssid || device.ssid, device.ip_address);
+    if (resolvedAp) {
+      device.bssid = resolvedAp.bssid;
+      device.ap_name = resolvedAp.access_point_name;
+      device.block = resolvedAp.block_name;
+      device.floor = resolvedAp.floor_level || device.floor;
+      device.location_confidence = resolvedAp.confidence || device.location_confidence;
+    }
+  }
+
   if (!device.block && device.ip_address) {
     const subLoc = telemetryDb.getSubnetLocation(device.ip_address);
     if (subLoc) {
@@ -2008,25 +2046,6 @@ setInterval(() => {
     saveDatabase();
   }
 }, 3000);
-
-// Active Fleet Heartbeat & Telemetry Keepalive (runs every 15 seconds)
-setInterval(() => {
-  const now = Date.now();
-  let updated = false;
-  for (const id in devices) {
-    const dev = devices[id];
-    // Keep active workstation telemetry fresh
-    if (dev.status === 'offline') {
-      dev.status = 'online';
-      dev.alert_msg = 'System operating normally';
-      updated = true;
-    }
-    dev.last_seen = now;
-  }
-  if (updated) {
-    broadcast({ type: 'bulk-update', devices: Object.values(devices) });
-  }
-}, 15000);
 
 // Auto-save database to disk every 30 seconds
 setInterval(saveDatabase, 30000);

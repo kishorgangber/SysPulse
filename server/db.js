@@ -1013,6 +1013,25 @@ function getApLocation(bssid) {
   return db.prepare('SELECT * FROM ap_location_map WHERE LOWER(bssid) = LOWER(?)').get(bssid);
 }
 
+function getApForSsidOrSubnet(ssid, ipAddress) {
+  try {
+    if (ipAddress) {
+      const subLoc = getSubnetLocation(ipAddress);
+      if (subLoc) {
+        const match = db.prepare('SELECT * FROM ap_location_map WHERE LOWER(block_name) = LOWER(?) LIMIT 1').get(subLoc.block_name);
+        if (match) return match;
+      }
+    }
+    if (ssid) {
+      const match = db.prepare('SELECT * FROM ap_location_map WHERE LOWER(access_point_name) LIKE LOWER(?) OR LOWER(block_name) LIKE LOWER(?) LIMIT 1').get(`%${ssid}%`, `%${ssid}%`);
+      if (match) return match;
+    }
+    return null;
+  } catch (err) {
+    return null;
+  }
+}
+
 function saveApLocation({ bssid, access_point_name, block_name, floor_level, auto_mapped = 1 }) {
   const now = Date.now();
   db.prepare(`
@@ -1102,6 +1121,6 @@ module.exports = {
   getSpareParts, getSparePart, addSparePart, updateSparePart, deleteSparePart,
   getSoftwareCatalog, getSoftwareCatalogEntry, addSoftwareCatalogEntry, deleteSoftwareCatalogEntry,
   saveView, getViewsForUser, deleteView,
-  getApLocation, saveApLocation, getSubnetLocation, logLocationMovement, getLocationMovementLogs, autoLearnLocations,
+  getApLocation, getApForSsidOrSubnet, saveApLocation, getSubnetLocation, logLocationMovement, getLocationMovementLogs, autoLearnLocations,
   db
 };

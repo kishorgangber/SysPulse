@@ -21,7 +21,7 @@ const BRAND_HEADER_FONT = 'FFFFFFFF';
 
 async function buildExportWorkbook({ panelName, filters, columns, rows }) {
   const wb = new ExcelJS.Workbook();
-  wb.creator = 'AeroFleet';
+  wb.creator = 'SysPulse';
   wb.created = new Date();
 
   const sheetName = panelName.replace(/[\\/*?:[\]]/g, '').slice(0, 31) || 'Export';
@@ -36,7 +36,7 @@ async function buildExportWorkbook({ panelName, filters, columns, rows }) {
   const colCount = Math.max(columns.length, 1);
   sheet.mergeCells(1, 1, 1, colCount);
   const titleCell = sheet.getCell(1, 1);
-  titleCell.value = `AeroFleet - ${panelName} - Generated ${generatedAt} - ${filterText}`;
+  titleCell.value = `SysPulse - ${panelName} - Generated ${generatedAt} - ${filterText}`;
   titleCell.font = { bold: true, size: 12 };
   sheet.addRow([]);
 

@@ -187,23 +187,43 @@ function updateGlobalCounters() {
 // B1 ($10,000 plan): Charts & sparklines everywhere
 // ---------------------------------------------------------------
 
-// Builds an SVG <polyline> points string for a flat array of numeric values,
-// scaled to fit the given viewBox width/height with a small vertical margin
-// so a flat/near-flat series doesn't clip against the top or bottom edge.
-function buildSparklinePoints(values, width, height, margin = 2) {
+// Scales a flat array of numeric values into {x,y} points for the given
+// viewBox width/height, with a small vertical margin so a flat/near-flat
+// series doesn't clip against the top or bottom edge.
+function buildSparklineValuePoints(values, width, height, margin = 4) {
   const nums = values.filter(v => v !== null && v !== undefined && !Number.isNaN(v));
-  if (nums.length < 2) return '';
+  if (nums.length < 2) return [];
   const min = Math.min(...nums);
   const max = Math.max(...nums);
   const range = max - min || 1;
   const usableHeight = height - margin * 2;
   const step = width / (values.length - 1);
   return values.map((v, i) => {
-    const x = i * step;
     const val = (v === null || v === undefined || Number.isNaN(v)) ? min : v;
-    const y = height - margin - ((val - min) / range) * usableHeight;
-    return `${x.toFixed(1)},${y.toFixed(1)}`;
-  }).join(' ');
+    return {
+      x: i * step,
+      y: height - margin - ((val - min) / range) * usableHeight,
+    };
+  });
+}
+
+// Catmull-Rom -> cubic Bezier smoothing through a set of {x,y} points, so a
+// sparkline reads as a fluid curve instead of jagged straight segments.
+function buildSmoothPath(pts) {
+  if (pts.length < 2) return '';
+  let d = `M ${pts[0].x.toFixed(1)} ${pts[0].y.toFixed(1)}`;
+  for (let i = 0; i < pts.length - 1; i++) {
+    const p0 = pts[i === 0 ? i : i - 1];
+    const p1 = pts[i];
+    const p2 = pts[i + 1];
+    const p3 = pts[i + 2 < pts.length ? i + 2 : i + 1];
+    const cp1x = p1.x + (p2.x - p0.x) / 6;
+    const cp1y = p1.y + (p2.y - p0.y) / 6;
+    const cp2x = p2.x - (p3.x - p1.x) / 6;
+    const cp2y = p2.y - (p3.y - p1.y) / 6;
+    d += ` C ${cp1x.toFixed(1)} ${cp1y.toFixed(1)}, ${cp2x.toFixed(1)} ${cp2y.toFixed(1)}, ${p2.x.toFixed(1)} ${p2.y.toFixed(1)}`;
+  }
+  return d;
 }
 
 async function fetchFleetHealthHistory() {
@@ -263,14 +283,32 @@ function renderCounterSparklines() {
     { id: 'counter-critical', key: 'critical' },
     { id: 'counter-offline', key: 'offline' },
   ];
+  const W = 100, H = 40;
   targets.forEach(t => {
     const svg = document.querySelector(`#${t.id} .counter-sparkline`);
     if (!svg) return;
-    if (snapshots.length < 2) { svg.innerHTML = ''; return; }
     const values = snapshots.map(s => s[t.key]);
-    const points = buildSparklinePoints(values, 100, 24, 2);
+    const pts = buildSparklineValuePoints(values, W, H, 5);
+    if (pts.length < 2) { svg.innerHTML = ''; return; }
+
     const statusVar = t.key === 'total' ? 'var(--primary)' : `var(--status-${t.key})`;
-    svg.innerHTML = points ? `<polyline points="${points}" style="stroke:${statusVar};" />` : '';
+    const gradId = `sparkGrad-${t.id}`;
+    const linePath = buildSmoothPath(pts);
+    const last = pts[pts.length - 1];
+    const areaPath = `${linePath} L ${pts[pts.length - 1].x.toFixed(1)} ${H} L ${pts[0].x.toFixed(1)} ${H} Z`;
+
+    svg.innerHTML = `
+      <defs>
+        <linearGradient id="${gradId}" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stop-color="${statusVar}" stop-opacity="0.38"/>
+          <stop offset="100%" stop-color="${statusVar}" stop-opacity="0"/>
+        </linearGradient>
+      </defs>
+      <path class="spark-fill" d="${areaPath}" fill="url(#${gradId})" />
+      <path class="spark-line" d="${linePath}" style="stroke:${statusVar};" />
+      <circle class="spark-dot-glow" cx="${last.x.toFixed(1)}" cy="${last.y.toFixed(1)}" r="5.5" fill="${statusVar}" />
+      <circle class="spark-dot" cx="${last.x.toFixed(1)}" cy="${last.y.toFixed(1)}" r="3" fill="${statusVar}" />
+    `;
   });
 }
 
@@ -586,12 +624,12 @@ function renderTrendChart(points) {
   const defs = document.createElementNS(ns, 'defs');
   defs.innerHTML = `
     <linearGradient id="cpuTrendGrad" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0%" stop-color="var(--accent-2)" stop-opacity="0.35"/>
-      <stop offset="100%" stop-color="var(--accent-2)" stop-opacity="0.0"/>
-    </linearGradient>
-    <linearGradient id="ramTrendGrad" x1="0" y1="0" x2="0" y2="1">
       <stop offset="0%" stop-color="var(--primary)" stop-opacity="0.35"/>
       <stop offset="100%" stop-color="var(--primary)" stop-opacity="0.0"/>
+    </linearGradient>
+    <linearGradient id="ramTrendGrad" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="var(--status-warning)" stop-opacity="0.35"/>
+      <stop offset="100%" stop-color="var(--status-warning)" stop-opacity="0.0"/>
     </linearGradient>
   `;
   svg.appendChild(defs);
@@ -607,33 +645,40 @@ function renderTrendChart(points) {
   });
 
   const cpuD = buildSplinePath('cpu_usage');
-  if (cpuD) {
-    const cpuArea = document.createElementNS(ns, 'path');
-    cpuArea.setAttribute('d', `${cpuD} L ${W - PAD} ${H - PAD} L ${PAD} ${H - PAD} Z`);
-    cpuArea.setAttribute('fill', 'url(#cpuTrendGrad)');
-    svg.appendChild(cpuArea);
-
-    const cpuPath = document.createElementNS(ns, 'path');
-    cpuPath.setAttribute('d', cpuD);
-    cpuPath.setAttribute('fill', 'none');
-    cpuPath.setAttribute('stroke', 'var(--accent-2)');
-    cpuPath.setAttribute('stroke-width', '2');
-    svg.appendChild(cpuPath);
-  }
-
   const ramD = buildSplinePath('ram_percent');
+
+  // 1. Draw Area Fills First
   if (ramD) {
     const ramArea = document.createElementNS(ns, 'path');
     ramArea.setAttribute('d', `${ramD} L ${W - PAD} ${H - PAD} L ${PAD} ${H - PAD} Z`);
     ramArea.setAttribute('fill', 'url(#ramTrendGrad)');
     svg.appendChild(ramArea);
+  }
 
+  if (cpuD) {
+    const cpuArea = document.createElementNS(ns, 'path');
+    cpuArea.setAttribute('d', `${cpuD} L ${W - PAD} ${H - PAD} L ${PAD} ${H - PAD} Z`);
+    cpuArea.setAttribute('fill', 'url(#cpuTrendGrad)');
+    svg.appendChild(cpuArea);
+  }
+
+  // 2. Draw Stroke Lines On Top
+  if (ramD) {
     const ramPath = document.createElementNS(ns, 'path');
     ramPath.setAttribute('d', ramD);
     ramPath.setAttribute('fill', 'none');
-    ramPath.setAttribute('stroke', 'var(--primary)');
+    ramPath.setAttribute('stroke', 'var(--status-warning)');
     ramPath.setAttribute('stroke-width', '2');
     svg.appendChild(ramPath);
+  }
+
+  if (cpuD) {
+    const cpuPath = document.createElementNS(ns, 'path');
+    cpuPath.setAttribute('d', cpuD);
+    cpuPath.setAttribute('fill', 'none');
+    cpuPath.setAttribute('stroke', 'var(--primary)');
+    cpuPath.setAttribute('stroke-width', '2');
+    svg.appendChild(cpuPath);
   }
 }
 
@@ -875,7 +920,7 @@ function updateDrawerDetails(dev) {
     const apLabel = dev.ap_name ? ` (${dev.ap_name})` : '';
     bssidEl.textContent = dev.bssid ? `${dev.bssid}${apLabel}` : 'N/A (Ethernet/Unspecified)';
   }
-  
+
   const blockEl = document.getElementById('detail-wifi-block');
   if (blockEl) {
     blockEl.textContent = dev.block ? `${dev.block} (${dev.floor || 'Floor Level 1'})` : 'Unassigned (Auto-Learning)';
@@ -1309,114 +1354,6 @@ document.querySelectorAll('.counter-card').forEach(card => {
 });
 
 // ---------------------------------------------------------------
-// B3 ($10,000 plan): saved fleet views - snapshot of the controls-bar state
-// (status/problem/search/sort/site), personal to the signed-in user.
-// ---------------------------------------------------------------
-let savedViews = [];
-const savedViewsBtn = document.getElementById('saved-views-btn');
-const savedViewsDropdown = document.getElementById('saved-views-dropdown');
-const savedViewsList = document.getElementById('saved-views-list');
-const savedViewNameInput = document.getElementById('saved-view-name-input');
-const savedViewSaveBtn = document.getElementById('saved-view-save-btn');
-
-function captureCurrentViewFilters() {
-  return { statusFilter, problemFilter, searchQuery, sortBy, siteFilter, currentView };
-}
-
-function applyViewFilters(filters) {
-  statusFilter = filters.statusFilter ?? 'all';
-  problemFilter = filters.problemFilter ?? 'all';
-  searchQuery = filters.searchQuery ?? '';
-  sortBy = filters.sortBy ?? 'severity';
-  siteFilter = filters.siteFilter ?? 'all';
-
-  document.querySelectorAll('.filter-pills .pill').forEach(p => p.classList.toggle('active', p.dataset.filter === statusFilter));
-  searchInput.value = searchQuery;
-  clearSearchBtn.style.display = searchQuery.length > 0 ? 'flex' : 'none';
-  sortSelect.value = sortBy;
-  problemSelect.value = problemFilter;
-  if ([...siteSelect.options].some(o => o.value === siteFilter)) siteSelect.value = siteFilter;
-
-  if (filters.currentView && filters.currentView !== currentView) {
-    (filters.currentView === 'table' ? tableBtn : gridBtn).click();
-  } else {
-    render();
-  }
-}
-
-async function fetchSavedViews() {
-  try {
-    const res = await fetch('/api/saved-views');
-    savedViews = await res.json();
-    renderSavedViewsList();
-  } catch (err) {
-    console.error('Failed to load saved views:', err);
-  }
-}
-
-function renderSavedViewsList() {
-  if (savedViews.length === 0) {
-    savedViewsList.innerHTML = `<div class="saved-views-empty">No saved views yet.</div>`;
-    return;
-  }
-  savedViewsList.innerHTML = savedViews.map(v => `
-    <div class="saved-view-item" data-id="${v.id}">
-      <span class="sv-name">${escapeHtml(v.name)}</span>
-      <span class="sv-delete" data-id="${v.id}" title="Delete this view">&times;</span>
-    </div>
-  `).join('');
-}
-
-savedViewsBtn.addEventListener('click', () => {
-  savedViewsDropdown.classList.toggle('hidden');
-});
-
-document.addEventListener('click', (e) => {
-  if (!savedViewsDropdown.classList.contains('hidden') &&
-      !e.target.closest('.saved-views-control')) {
-    savedViewsDropdown.classList.add('hidden');
-  }
-});
-
-savedViewsList.addEventListener('click', async (e) => {
-  const del = e.target.closest('.sv-delete');
-  if (del) {
-    e.stopPropagation();
-    try {
-      await fetch(`/api/saved-views/${del.dataset.id}`, { method: 'DELETE' });
-      await fetchSavedViews();
-    } catch (err) {
-      console.error('Failed to delete saved view:', err);
-    }
-    return;
-  }
-  const item = e.target.closest('.saved-view-item');
-  if (item) {
-    const view = savedViews.find(v => String(v.id) === item.dataset.id);
-    if (view) {
-      applyViewFilters(view.filters);
-      savedViewsDropdown.classList.add('hidden');
-    }
-  }
-});
-
-savedViewSaveBtn.addEventListener('click', async () => {
-  const name = savedViewNameInput.value.trim();
-  if (!name) return;
-  try {
-    await fetch('/api/saved-views', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ name, filters: captureCurrentViewFilters() }),
-    });
-    savedViewNameInput.value = '';
-    await fetchSavedViews();
-  } catch (err) {
-    console.error('Failed to save view:', err);
-  }
-});
-
-// ---------------------------------------------------------------
 // B5 ($10,000 plan): first-run guided tour - shown once automatically
 // (localStorage flag), replayable any time via the "?" header button.
 // ---------------------------------------------------------------
@@ -1426,7 +1363,6 @@ const TOUR_STEPS = [
   { selector: '.fleet-trend-card', title: 'Health over time', body: 'A rolling view of your fleet’s health mix - use the range pills to zoom out to 7 or 30 days.' },
   { selector: '.search-box', title: 'Search & filter', body: 'Search by hostname, IP, or MAC - or use the filter pills below to narrow by health status.' },
   { selector: '#command-palette-btn', title: 'Jump anywhere, fast', body: 'Press Ctrl+K any time to jump to a machine, an admin panel, or a quick action - no mouse required.' },
-  { selector: '.saved-views-control', title: 'Save your view', body: 'Combine the filters and sort order you use most, then save it here to get back to it in one click.' },
   { selector: '#nodes-grid', title: 'Your fleet', body: 'Click any device card to see its full detail, historical trend, and remote actions.' },
   { selector: '#main-tab-nondomain', title: 'Beyond the managed fleet', body: 'Devices discovered on the network that aren’t part of the managed fleet show up here.' },
 ];
@@ -2239,7 +2175,7 @@ async function runRemoteAction(action, param) {
   }
 }
 
-document.getElementById('detail-cleartemp-btn').addEventListener('click', async () => {
+document.getElementById('quick-cleartemp-btn').addEventListener('click', async () => {
   if (!selectedDeviceId) return;
   if (!confirm(`Clear temp files on ${selectedDeviceId}?`)) return;
   await runRemoteAction('clear_temp', null);
@@ -2306,6 +2242,23 @@ function renderSoftwareCatalogTable() {
   `).join('');
 }
 
+function openCatalogForm() {
+  document.getElementById('catalog-form').classList.remove('hidden');
+  document.getElementById('catalog-add-toggle-btn').textContent = 'Cancel';
+}
+function closeCatalogForm() {
+  document.getElementById('catalog-form').classList.add('hidden');
+  document.getElementById('catalog-add-toggle-btn').textContent = '+ Add Package';
+}
+
+const catalogAddToggleBtn = document.getElementById('catalog-add-toggle-btn');
+if (catalogAddToggleBtn) catalogAddToggleBtn.addEventListener('click', () => {
+  const visible = !document.getElementById('catalog-form').classList.contains('hidden');
+  if (visible) closeCatalogForm(); else openCatalogForm();
+});
+const catalogAddCancelBtn = document.getElementById('catalog-add-cancel-btn');
+if (catalogAddCancelBtn) catalogAddCancelBtn.addEventListener('click', closeCatalogForm);
+
 const catalogAddBtn = document.getElementById('catalog-add-btn');
 if (catalogAddBtn) catalogAddBtn.addEventListener('click', async () => {
   const statusEl = document.getElementById('catalog-form-status');
@@ -2329,6 +2282,7 @@ if (catalogAddBtn) catalogAddBtn.addEventListener('click', async () => {
       document.getElementById('catalog-name-input').value = '';
       document.getElementById('catalog-install-input').value = '';
       document.getElementById('catalog-uninstall-input').value = '';
+      closeCatalogForm();
       fetchSoftwareCatalog();
     } else {
       statusEl.className = 'admin-panel-status error';
@@ -3751,6 +3705,29 @@ themeToggleBtn.addEventListener('click', () => {
   applyThemeButtonIcon();
 });
 
+// Manual sidebar collapse - independent of (and stacks fine with) the
+// narrow-screen auto-collapse media query, since both just toggle the same
+// visual treatment; this one is a deliberate user choice, so it persists.
+(function setupSidebarCollapse() {
+  const btn = document.getElementById('sidebar-toggle-btn');
+  const appEl = document.querySelector('.app');
+  if (!btn || !appEl) return;
+  const STORE_KEY = 'syspulse-sidebar-collapsed';
+
+  function applyState(collapsed) {
+    appEl.classList.toggle('sidebar-collapsed', collapsed);
+    btn.title = collapsed ? 'Expand sidebar' : 'Collapse sidebar';
+  }
+
+  applyState(localStorage.getItem(STORE_KEY) === 'true');
+
+  btn.addEventListener('click', () => {
+    const collapsed = !appEl.classList.contains('sidebar-collapsed');
+    applyState(collapsed);
+    localStorage.setItem(STORE_KEY, String(collapsed));
+  });
+})();
+
 // B6 ($10,000 plan): show the demo-mode banner if the server was started with
 // AEROFLEET_DEMO_MODE=true. Fetched once at load - this never changes at
 // runtime (it's an env var set before the process started), so no polling.
@@ -3893,7 +3870,6 @@ fetchFleetHealthHistory();
 setInterval(fetchFleetHealthHistory, 5 * 60 * 1000); // matches the 5-min snapshot cadence server-side
 fetchDeviceSparklines();
 setInterval(fetchDeviceSparklines, 2 * 60 * 1000);
-fetchSavedViews();
 fetchSoftwareCatalog();
 setInterval(fetchSoftwareCatalog, 60000);
 
@@ -4033,7 +4009,7 @@ const COMMAND_PALETTE_ACTIONS = [
 ];
 
 function getCommandPalettePanels() {
-  return Array.from(document.querySelectorAll('[data-panel-title]')).map(el => ({
+  return Array.from(document.querySelectorAll('[data-panel-title]:not(.panel-user-hidden)')).map(el => ({
     id: el.id,
     title: el.dataset.panelTitle,
   }));
@@ -4236,22 +4212,6 @@ function jumpToAdminPanel(panelId, navKey) {
 }
 
 (function wireSidebarNav() {
-  const sys = document.getElementById('nav-systems');
-  if (sys) sys.addEventListener('click', () => {
-    switchMainTab('fleet');
-    setActiveNav('systems');
-    const tableToggle = document.getElementById('toggle-table-btn');
-    if (tableToggle) tableToggle.click();
-    const body = document.querySelector('#managed-fleet-view .dashboard-body');
-    if (body) body.scrollIntoView({ behavior: 'smooth', block: 'start' });
-  });
-
-  const comp = document.getElementById('nav-compliance');
-  if (comp) comp.addEventListener('click', () => jumpToAdminPanel('panel-compliance-and-audit-evidence-pack', 'compliance'));
-
-  const idle = document.getElementById('nav-idle');
-  if (idle) idle.addEventListener('click', () => jumpToAdminPanel('panel-idle-assets', 'idle'));
-
   const settings = document.getElementById('nav-settings');
   if (settings) settings.addEventListener('click', () => jumpToAdminPanel('panel-license-and-activation', 'settings'));
 })();
@@ -4300,9 +4260,7 @@ function updateOverviewHeaderAndKpis() {
   });
 
   const subTotal = document.getElementById('page-sub-total');
-  const subBlocks = document.getElementById('page-sub-blocks');
   if (subTotal) subTotal.textContent = c.total;
-  if (subBlocks) subBlocks.textContent = blocks.size;
 
   // Agent coverage = share of the fleet currently reporting (not offline).
   const coverage = document.getElementById('head-coverage');
@@ -4365,34 +4323,6 @@ async function fetchOverviewAvailability() {
   } catch { /* leave the placeholder */ }
 }
 
-async function fetchOverviewIdle() {
-  const box = document.getElementById('overview-idle-list');
-  if (!box) return;
-  try {
-    const res = await fetch('/api/idle-assets');
-    const report = await res.json();
-    const rows = (report.devices || [])
-      .filter((d) => (d.offlineBusinessHours30d || 0) > 0)
-      .sort((a, b) => (b.offlineBusinessHours30d || 0) - (a.offlineBusinessHours30d || 0))
-      .slice(0, 5);
-    if (!rows.length) {
-      box.innerHTML = `<div class="overview-idle-empty">No idle machines during working hours.</div>`;
-      return;
-    }
-    box.innerHTML = rows.map((d) => {
-      const hot = (d.offlinePercent30d || 0) >= 50;
-      const loc = [d.block ? `B-${d.block}` : (d.building || d.site || ''), d.floor ? `Floor ${d.floor}` : '', d.ramGB ? `${d.ramGB} GB` : '']
-        .filter(Boolean).join(' · ');
-      return `<div class="overview-idle-row">
-        <div><div class="overview-idle-host">${escapeHtml(d.hostname)}</div><div class="overview-idle-loc">${escapeHtml(loc || '-')}</div></div>
-        <span class="overview-idle-badge${hot ? ' hot' : ''}">${d.offlineBusinessHours30d}h idle</span>
-      </div>`;
-    }).join('');
-  } catch {
-    box.innerHTML = `<div class="overview-idle-empty">Couldn't load idle assets.</div>`;
-  }
-}
-
 function updateSidebarFooterMeta() {
   const c = overviewCounts();
   const lic = document.getElementById('foot-license');
@@ -4404,12 +4334,11 @@ function updateSidebarFooterMeta() {
 // Keep the overview fresh from the live device map; the two endpoint-backed
 // pieces (availability, idle) refresh on a slower cadence.
 setInterval(() => { updateOverviewHeaderAndKpis(); updateSidebarFooterMeta(); }, 4000);
-setInterval(() => { fetchOverviewAvailability(); fetchOverviewIdle(); }, 60000);
+setInterval(fetchOverviewAvailability, 60000);
 setTimeout(() => {
   updateOverviewHeaderAndKpis();
   updateSidebarFooterMeta();
   fetchOverviewAvailability();
-  fetchOverviewIdle();
 }, 1200);
 
 // ---------------------------------------------------------------
@@ -4445,7 +4374,9 @@ setTimeout(() => {
   adminView.insertBefore(index, adminView.firstChild);
 
   // All admin panels, index included, get a collapse toggle in their header.
-  const panels = [...adminView.querySelectorAll('.admin-panel')];
+  // Panels the user asked to temporarily hide (.panel-user-hidden) are excluded
+  // here so they don't get a stray collapse button or a chip in the jump index.
+  const panels = [...adminView.querySelectorAll('.admin-panel')].filter((p) => !p.classList.contains('panel-user-hidden'));
 
   function setCollapsed(panel, isCollapsed) {
     panel.classList.toggle('collapsed', isCollapsed);
@@ -4532,14 +4463,6 @@ document.addEventListener('DOMContentLoaded', () => {
       if (!selectedDeviceId) return;
       const dev = devicesMap.get(selectedDeviceId);
       alert(`Ping response from ${dev ? dev.hostname : selectedDeviceId} (${dev ? dev.ip_address : ''}): 1ms - ONLINE`);
-    });
-  }
-
-  const clearTempBtn = document.getElementById('quick-cleartemp-btn');
-  if (clearTempBtn) {
-    clearTempBtn.addEventListener('click', () => {
-      const target = document.getElementById('detail-cleartemp-btn');
-      if (target) target.click();
     });
   }
 

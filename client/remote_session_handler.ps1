@@ -36,7 +36,7 @@ if (-not (Test-Path $LocalDir)) { New-Item -ItemType Directory -Path $LocalDir -
 # is process-wide, not machine-wide. Without this block every Invoke-RestMethod
 # call below fails TLS trust validation against the server's self-signed cert.
 # Must match agent.ps1's $PinnedCertThumbprint exactly.
-$PinnedCertThumbprint = "D28D820454058129DF8225022CA1B915FBE48517"
+$PinnedCertThumbprint = "BD5529F1D4AE0C6D95B77560FB3E6FA6EE941EE9"
 [System.Net.ServicePointManager]::SecurityProtocol = [System.Net.SecurityProtocolType]::Tls12
 $certValidationCallback = {
     param($sender, $cert, $chain, $sslPolicyErrors)
@@ -173,12 +173,12 @@ while ($waited -lt $maxWaitSeconds) {
 }
 schtasks.exe /Delete /TN $runnerTaskName /F 2>$null | Out-Null
 
-Write-Output "Remote session $SessionId handler finished."
+Write-Output "Remote session $SessionId handler finished.
 # SIG # Begin signature block
 # MIIGEAYJKoZIhvcNAQcCoIIGATCCBf0CAQExDzANBglghkgBZQMEAgEFADB5Bgor
 # BgEEAYI3AgEEoGswaTA0BgorBgEEAYI3AgEeMCYCAwEAAAQQH8w7YFlLCE63JNLG
-# KX7zUQIBAAIBAAIBAAIBAAIBADAxMA0GCWCGSAFlAwQCAQUABCA2WiJJQ+nsNP4g
-# 0U4pWRuTnzFeJGJM8IRYPVCMTQolzKCCA1wwggNYMIICQKADAgECAhBNs6ZaLKPA
+# KX7zUQIBAAIBAAIBAAIBAAIBADAxMA0GCWCGSAFlAwQCAQUABCBxPdXWe0ivPOPG
+# jt+3yy8ZFskYMbHL+lNCoVF5JVSNWqCCA1wwggNYMIICQKADAgECAhBNs6ZaLKPA
 # gkEaihEv6qknMA0GCSqGSIb3DQEBCwUAMEQxCzAJBgNVBAYTAklOMRQwEgYDVQQK
 # DAtLRyBJbnRlcm5hbDEfMB0GA1UEAwwWQWVyb0ZsZWV0IENvZGUgU2lnbmluZzAe
 # Fw0yNjA3MTYxMDQ3NTRaFw0zMTA3MTYxMDU3NTNaMEQxCzAJBgNVBAYTAklOMRQw
@@ -201,11 +201,11 @@ Write-Output "Remote session $SessionId handler finished."
 # ZSBTaWduaW5nAhBNs6ZaLKPAgkEaihEv6qknMA0GCWCGSAFlAwQCAQUAoIGEMBgG
 # CisGAQQBgjcCAQwxCjAIoAKAAKECgAAwGQYJKoZIhvcNAQkDMQwGCisGAQQBgjcC
 # AQQwHAYKKwYBBAGCNwIBCzEOMAwGCisGAQQBgjcCARUwLwYJKoZIhvcNAQkEMSIE
-# IIAGuqwTNudJtnQ8IK8do0oUo5UrUPJ1GYqCxRzSvQLYMA0GCSqGSIb3DQEBAQUA
-# BIIBAAd9Piqu8nv4zWtDIUy81ozWluvB3WUiUSbA6qTP1zGtUpZpLRKZ+wVLU5GG
-# UTSxdBk2TbliNr51ZGvllBaGjDPBA/9IP9evk13YOjskIGQRssX2MFd44FonvtpP
-# 9OuLVD0aD0RI2c+MhZEP7wTUFTHI7nkWussv2kwYwLe8TJi5sMLZjh+1xyKrQGDg
-# CI0rJEJ5Evx2J8Px/WIBCGjHFD7xFm6UCaCEqtfqvdf20glawpxO1baZoY6gUXDs
-# xzlNJsShIt6nrAmAwE1hnGEQOPCypH77E/SE1RusOBd5w/TKM5wtCKIerhsjduzC
-# Abu2DxpAp/2xXHaot5SJw6Oyzsk=
+# IPy2ijoghatdgco4/ZomzTnanJtC/qJ/pKtRXSHeB7P0MA0GCSqGSIb3DQEBAQUA
+# BIIBACKMOXEa5k+xOOhgXORuwo0s3tMmP4Gv7Qt5EdsISKNiXxL/GcwsRHBYmjyV
+# 5XR1OoVFrcDyO8jkiHR1jvt9MtR7sTMhPwMZFqz+feozRyOzgc6o9T73r4GujJtX
+# Obo+kK2uETs7KOjBj6HhpIodOyGGk3bQDuxtmiH8umwPtFy6JUB97duKK2t3+2+4
+# wPlY4TLGQpiL/cKuoCOaPcZ8SFb9rcOpa1Suu0/JaQZDbzIFyMB0JWCikjug73Ki
+# hhFqxzMtMpYeP4rLsw7A+llY0UnP0DtY8Czl/P02L80fKaeSfLJdT96zWbM2bxXr
+# QAzakiHYPAXfcVGZKak7U5onrbQ=
 # SIG # End signature block

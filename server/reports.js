@@ -38,7 +38,7 @@ const BRAND_WHITE_ARGB = 'FFFFFFFF';
 function drawPdfBanner(doc, title, subtitle) {
   const bannerHeight = 70;
   doc.rect(0, 0, doc.page.width, bannerHeight).fill(BRAND_NAVY);
-  doc.fillColor('#FFFFFF').fontSize(18).font('Helvetica-Bold').text('AEROFLEET', 50, 18);
+  doc.fillColor('#FFFFFF').fontSize(18).font('Helvetica-Bold').text('SYSPULSE', 50, 18);
   doc.fontSize(9).font('Helvetica').fillColor('#94A3B8').text('ENTERPRISE DIAGNOSTIC CONSOLE', 50, 40);
   doc.fontSize(13).font('Helvetica-Bold').fillColor('#FFFFFF').text(title, 50, 18, { align: 'right', width: doc.page.width - 100 });
   doc.fontSize(9).font('Helvetica').fillColor('#C7D2FE').text(subtitle, 50, 40, { align: 'right', width: doc.page.width - 100 });
@@ -55,7 +55,7 @@ function finalizePdfFooters(doc) {
   for (let i = range.start; i < range.start + range.count; i++) {
     doc.switchToPage(i);
     doc.fontSize(8).fillColor('#94A3B8').font('Helvetica')
-      .text(`AeroFleet Enterprise Diagnostic Console  -  Page ${i + 1} of ${range.count}`, 50, doc.page.height - 40, { align: 'center', width: doc.page.width - 100 });
+      .text(`SysPulse Enterprise Diagnostic Console  -  Page ${i + 1} of ${range.count}`, 50, doc.page.height - 40, { align: 'center', width: doc.page.width - 100 });
   }
 }
 
@@ -64,7 +64,7 @@ function finalizePdfFooters(doc) {
 function addBrandedTitleRow(sheet, title, colCount) {
   sheet.mergeCells(1, 1, 1, Math.max(colCount, 1));
   const cell = sheet.getCell(1, 1);
-  cell.value = `AEROFLEET  -  ${title}`;
+  cell.value = `SYSPULSE  -  ${title}`;
   cell.font = { bold: true, size: 13, color: { argb: BRAND_WHITE_ARGB } };
   cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: BRAND_NAVY_ARGB } };
   sheet.getRow(1).height = 22;
@@ -206,7 +206,7 @@ async function generatePdf(data, filePath) {
 
 async function generateExcel(data, filePath) {
   const wb = new ExcelJS.Workbook();
-  wb.creator = 'AeroFleet';
+  wb.creator = 'SysPulse';
   wb.created = new Date(data.generatedAt);
 
   const summarySheet = wb.addWorksheet('Fleet Health');
@@ -294,7 +294,7 @@ async function generateReport(devices, format = 'pdf') {
 
   for (const filePath of generated) {
     try {
-      await emailReport(filePath, `AeroFleet Fleet Management Report - ${new Date().toISOString().slice(0, 10)}`, 'Attached is the latest AeroFleet fleet management report.');
+      await emailReport(filePath, `SysPulse Fleet Management Report - ${new Date().toISOString().slice(0, 10)}`, 'Attached is the latest SysPulse fleet management report.');
     } catch (err) {
       console.error(`Failed to email report ${filePath}:`, err.message);
     }
@@ -442,7 +442,7 @@ async function generateCompliancePdf(data, filePath) {
 
 async function generateComplianceExcel(data, filePath) {
   const wb = new ExcelJS.Workbook();
-  wb.creator = 'AeroFleet';
+  wb.creator = 'SysPulse';
   wb.created = new Date(data.generatedAt);
 
   const s = data.summary;
@@ -504,7 +504,7 @@ async function generateComplianceReport(devices, format = 'pdf') {
 
   for (const filePath of generated) {
     try {
-      await emailReport(filePath, `AeroFleet Compliance & Audit Evidence Report - ${dateStr}`, 'Attached is the latest AeroFleet compliance & audit evidence report.');
+      await emailReport(filePath, `SysPulse Compliance & Audit Evidence Report - ${dateStr}`, 'Attached is the latest SysPulse compliance & audit evidence report.');
     } catch (err) {
       console.error(`Failed to email compliance report ${filePath}:`, err.message);
     }

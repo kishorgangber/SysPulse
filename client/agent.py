@@ -195,6 +195,7 @@ def gather_metrics():
     wifi_ssid = ""
     wifi_channel = None
     wifi_band = ""
+    bssid = ""
 
     if sys.platform == "win32":
         try:
@@ -205,25 +206,67 @@ def gather_metrics():
                     line = line.strip()
                     if line.startswith("State"):
                         state = line.split(":", 1)[1].strip()
-                        if state == "connected":
+                        if state.lower() == "connected":
                             wifi_status = "Connected"
-                    elif line.startswith("SSID") and not line.startswith("BSSID"):
+                    elif "BSSID" in line and ":" in line:
+                        bssid = line.split(":", 1)[1].strip()
+                    elif "SSID" in line and ":" in line:
                         wifi_ssid = line.split(":", 1)[1].strip()
                     elif line.startswith("Signal"):
                         sig_str = line.split(":", 1)[1].strip().replace("%", "")
-                        wifi_signal = int(sig_str)
+                        try:
+                            wifi_signal = int(sig_str)
+                        except ValueError:
+                            pass
                     elif line.startswith("Channel"):
-                        wifi_channel = int(line.split(":", 1)[1].strip())
+                        try:
+                            wifi_channel = int(line.split(":", 1)[1].strip())
+                        except ValueError:
+                            pass
                     elif line.startswith("Band"):
                         wifi_band = line.split(":", 1)[1].strip()
         except Exception:
             pass
+
+        # Vector 1: Default Gateway Router MAC Discovery (Works under SYSTEM context & bypasses Location Privacy)
+        if not bssid:
+            try:
+                cmd = "$r = Get-NetRoute -DestinationPrefix '0.0.0.0/0' -ErrorAction SilentlyContinue | Select-Object -First 1; if ($r) { $n = Get-NetNeighbor -IPAddress $r.NextHop -ErrorAction SilentlyContinue | Select-Object -First 1; if ($n -and $n.LinkLayerAddress) { $n.LinkLayerAddress } }"
+                gw_mac = run_powershell(cmd)
+                if gw_mac and len(gw_mac.strip()) >= 12:
+                    bssid = gw_mac.strip().replace('-', ':').lower()
+            except Exception:
+                pass
+
+        # Fallback BSSID check if netsh show interfaces didn't report it
+        if not bssid and (wifi_status == "Connected" or wifi_ssid):
+            try:
+                bssid_out = run_powershell("netsh wlan show networks mode=bssid")
+                current_ssid = ""
+                for line in bssid_out.split('\n'):
+                    line = line.strip()
+                    if "SSID" in line and not ("BSSID" in line) and ":" in line:
+                        parts = line.split(":", 1)
+                        if len(parts) > 1:
+                            current_ssid = parts[1].strip()
+                    elif "BSSID" in line and ":" in line:
+                        parts = line.split(":", 1)
+                        if len(parts) > 1:
+                            found_bssid = parts[1].strip()
+                            if current_ssid == wifi_ssid or not bssid:
+                                bssid = found_bssid
+                                if current_ssid == wifi_ssid:
+                                    break
+            except Exception:
+                pass
     
     metrics["wifi_status"] = wifi_status
     metrics["wifi_signal"] = wifi_signal
     metrics["wifi_ssid"] = wifi_ssid
     metrics["wifi_channel"] = wifi_channel
     metrics["wifi_band"] = wifi_band
+    metrics["bssid"] = bssid
+    metrics["ssid"] = wifi_ssid
 
     # WHEA memory errors check for hardware failure forecasting
     whea_errors = 0

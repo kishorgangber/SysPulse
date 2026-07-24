@@ -42,6 +42,37 @@ server/seed_wifi_bssid.py
 server/update_bs_16slots.py
 server/update_bs_ram.py
 server/devices_db.json.bak
+server/devices_db.json.before_cleanup.bak
+server/devices_db.json.pre_locationfix.bak
+server/telemetry_history.db.pre_locationfix.bak
+server/check_bs_devices.py
+server/check_db_tables.py
+server/check_hourly_cols.py
+server/check_incidents.py
+server/check_offline_status.py
+server/check_real_telemetry.py
+server/check_real_telemetry_fast.py
+server/fix_all_bs_inventory.py
+server/inspect_last_seen.py
+server/verify_bs_target.py
+
+# One-off diagnostic snapshots / sweep results (session artifacts, not code)
+server/ad_computers_snapshot.json
+server/agent_redeploy_results.txt
+server/all_fleet_hostnames.json
+server/cert_push_results.txt
+server/fleet_online_now.json
+server/new_machine_candidates.json
+server/non_seqrite_hosts.json
+server/offline_but_reachable.json
+server/offline_but_reachable2.json
+server/offline_hostnames.json
+server/offline_recovery2_results.txt
+server/offline_truly_unreachable.json
+server/offline_truly_unreachable2.json
+server/reachable_new_machines.json
+server/retry_hosts.json
+server/seqrite_hosts.json
 
 # Backup directories
 _backup_*/

@@ -35,6 +35,9 @@
 
     <!-- ============ SIDEBAR ============ -->
     <aside class="side">
+      <button class="sidebar-toggle-btn" id="sidebar-toggle-btn" title="Collapse sidebar">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><polyline points="15 6 9 12 15 18"/></svg>
+      </button>
       <div class="brand-logo">
         <img src="kg-logo.jpg?v=2.0.0" alt="K. Girdharlal">
         <div class="brand-product">SysPulse <span>System Operations</span></div>
@@ -51,23 +54,11 @@
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/></svg>
           <span class="nav-label">Dashboard</span>
         </button>
-        <button class="nav-item" id="nav-systems" data-nav="systems">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="4" width="20" height="13" rx="2"/><path d="M8 21h8M12 17v4"/></svg>
-          <span class="nav-label">Systems</span>
-        </button>
-        <button class="nav-item nav-admin-only hidden" id="nav-compliance" data-nav="compliance">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2l8 4v6c0 5-3.5 8.5-8 10-4.5-1.5-8-5-8-10V6l8-4z"/><path d="M9 12l2 2 4-4"/></svg>
-          <span class="nav-label">Compliance</span>
-        </button>
-        <button class="nav-item nav-admin-only hidden" id="nav-idle" data-nav="idle">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 3"/></svg>
-          <span class="nav-label">Idle assets</span>
-        </button>
         <button class="nav-item main-tab-btn hidden" id="main-tab-admin" data-nav="reports">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 20h18M6 16v-5M11 16V8M16 16v-8M21 16V5"/></svg>
           <span class="nav-label">Reports</span>
         </button>
-        <button class="nav-item nav-admin-only hidden" id="nav-settings" data-nav="settings">
+        <button class="nav-item nav-admin-only hidden panel-user-hidden" id="nav-settings" data-nav="settings">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19 12a7 7 0 00-.2-1.6l2-1.6-2-3.4-2.4 1a7 7 0 00-2.7-1.6L13.2 2h-4l-.5 2.8a7 7 0 00-2.7 1.6l-2.4-1-2 3.4 2 1.6A7 7 0 005 12c0 .5.1 1.1.2 1.6l-2 1.6 2 3.4 2.4-1a7 7 0 002.7 1.6l.5 2.8h4l.5-2.8a7 7 0 002.7-1.6l2.4 1 2-3.4-2-1.6c.1-.5.2-1.1.2-1.6z"/></svg>
           <span class="nav-label">Settings</span>
         </button>
@@ -80,7 +71,6 @@
       </nav>
 
       <div class="side-foot">
-        <span class="kg">There&rsquo;s more to making diamonds</span>
         <!-- C3 ($10,000 plan): release version - see CHANGELOG.md -->
         <span class="side-foot-line">Agent build <b class="app-version" id="app-version" title="See CHANGELOG.md for release history"></b></span>
         <span class="side-foot-line">License <b id="foot-license">&mdash;</b></span>
@@ -144,7 +134,7 @@
       <div class="page-head-main">
         <div class="eyebrow page-eyebrow">K. Girdharlal &middot; Network Operations</div>
         <div class="page-title">Systems overview</div>
-        <div class="page-sub">Monitoring <b id="page-sub-total">0</b> machines across <b id="page-sub-blocks">0</b> blocks &middot; last sweep <b id="page-sub-sweep">just now</b></div>
+        <div class="page-sub">Monitoring <b id="page-sub-total">0</b> machines &middot; last sweep <b id="page-sub-sweep">just now</b></div>
       </div>
       <div class="head-stat">
         <div class="num" id="head-availability" style="color:var(--status-online)">&mdash;</div>
@@ -161,34 +151,44 @@
          from the row so the visible cards match the mock's four status KPIs. -->
     <div class="global-counters">
       <div class="counter-card" id="counter-total" data-filter="all" title="Show all devices">
-        <div class="counter-top"><span class="kdia"></span><span class="label">Total Fleet</span></div>
-        <span class="val">0</span>
-        <span class="counter-delta" id="delta-total"></span>
-        <svg class="counter-sparkline" viewBox="0 0 100 24" preserveAspectRatio="none"></svg>
+        <div class="counter-main">
+          <div class="counter-top"><span class="kdia"></span><span class="label">Total Fleet</span></div>
+          <span class="val">0</span>
+          <span class="counter-delta" id="delta-total"></span>
+        </div>
+        <svg class="counter-sparkline" viewBox="0 0 100 40" preserveAspectRatio="none"></svg>
       </div>
       <div class="counter-card status-online" id="counter-online" data-filter="online" title="Show healthy devices">
-        <div class="counter-top"><span class="kdia"></span><span class="label">Healthy</span></div>
-        <span class="val">0</span>
-        <span class="counter-delta" id="delta-online"></span>
-        <svg class="counter-sparkline" viewBox="0 0 100 24" preserveAspectRatio="none"></svg>
+        <div class="counter-main">
+          <div class="counter-top"><span class="kdia"></span><span class="label">Healthy</span></div>
+          <span class="val">0</span>
+          <span class="counter-delta" id="delta-online"></span>
+        </div>
+        <svg class="counter-sparkline" viewBox="0 0 100 40" preserveAspectRatio="none"></svg>
       </div>
       <div class="counter-card status-warning" id="counter-warning" data-filter="warning" title="Show warning devices">
-        <div class="counter-top"><span class="kdia"></span><span class="label">Warning</span></div>
-        <span class="val">0</span>
-        <span class="counter-delta" id="delta-warning"></span>
-        <svg class="counter-sparkline" viewBox="0 0 100 24" preserveAspectRatio="none"></svg>
+        <div class="counter-main">
+          <div class="counter-top"><span class="kdia"></span><span class="label">Warning</span></div>
+          <span class="val">0</span>
+          <span class="counter-delta" id="delta-warning"></span>
+        </div>
+        <svg class="counter-sparkline" viewBox="0 0 100 40" preserveAspectRatio="none"></svg>
       </div>
       <div class="counter-card status-critical" id="counter-critical" data-filter="critical" title="Show critical devices">
-        <div class="counter-top"><span class="kdia"></span><span class="label">Critical</span></div>
-        <span class="val">0</span>
-        <span class="counter-delta" id="delta-critical"></span>
-        <svg class="counter-sparkline" viewBox="0 0 100 24" preserveAspectRatio="none"></svg>
+        <div class="counter-main">
+          <div class="counter-top"><span class="kdia"></span><span class="label">Critical</span></div>
+          <span class="val">0</span>
+          <span class="counter-delta" id="delta-critical"></span>
+        </div>
+        <svg class="counter-sparkline" viewBox="0 0 100 40" preserveAspectRatio="none"></svg>
       </div>
       <div class="counter-card status-offline" id="counter-offline" data-filter="offline" title="Show offline devices">
-        <div class="counter-top"><span class="kdia"></span><span class="label">Offline</span></div>
-        <span class="val">0</span>
-        <span class="counter-delta" id="delta-offline"></span>
-        <svg class="counter-sparkline" viewBox="0 0 100 24" preserveAspectRatio="none"></svg>
+        <div class="counter-main">
+          <div class="counter-top"><span class="kdia"></span><span class="label">Offline</span></div>
+          <span class="val">0</span>
+          <span class="counter-delta" id="delta-offline"></span>
+        </div>
+        <svg class="counter-sparkline" viewBox="0 0 100 40" preserveAspectRatio="none"></svg>
       </div>
     </div>
 
@@ -228,19 +228,6 @@
       <div class="panel-body by-block-body">
         <svg id="by-block-donut" width="128" height="128" viewBox="0 0 128 128"></svg>
         <div class="donut-legend" id="by-block-legend"></div>
-      </div>
-    </section>
-
-    <!-- Idle assets summary (top offenders from /api/idle-assets) -->
-    <section class="panel grid-panel" id="overview-idle-panel">
-      <div class="panel-head">
-        <div>
-          <div class="panel-title">Idle assets</div>
-          <div class="panel-sub">Offline during working hours</div>
-        </div>
-      </div>
-      <div class="panel-body overview-idle-body" id="overview-idle-list">
-        <div class="overview-idle-empty">Loading&hellip;</div>
       </div>
     </section>
 
@@ -301,26 +288,6 @@
         <select id="site-select">
           <option value="all">All Sites</option>
         </select>
-      </div>
-
-      <!-- B3 ($10,000 plan): saved views - a named snapshot of the filter/sort controls above -->
-      <div class="saved-views-control">
-        <button class="refresh-btn" id="saved-views-btn" title="Saved views">
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
-            <path d="M5 4h9l5 5v11a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1z" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/>
-            <path d="M8 4v6h7" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/>
-          </svg>
-          Views
-        </button>
-        <div class="saved-views-dropdown hidden" id="saved-views-dropdown">
-          <div class="saved-views-list" id="saved-views-list">
-            <div class="saved-views-empty">No saved views yet.</div>
-          </div>
-          <div class="saved-views-save-row">
-            <input type="text" id="saved-view-name-input" placeholder="Name this view..." maxlength="60">
-            <button class="refresh-btn" id="saved-view-save-btn">Save Current</button>
-          </div>
-        </div>
       </div>
 
       <div class="view-toggle">
@@ -728,16 +695,6 @@
             <div class="restart-card-status" id="detail-restart-status"></div>
 
             <div class="restart-action-box">
-              <div class="restart-action-header">
-                <div>
-                  <div class="restart-action-title">Clear Temp Files</div>
-                  <div class="restart-action-desc">Clears C:\Windows\Temp and user AppData\Local\Temp folders.</div>
-                </div>
-                <button class="restart-btn action-btn action-btn-primary" id="detail-cleartemp-btn" data-action="clear_temp">Clear Now</button>
-              </div>
-            </div>
-
-            <div class="restart-action-box">
               <div class="restart-action-title">Kill a Process</div>
               <div class="restart-action-desc">Stop all instances of a process by name (e.g. notepad.exe).</div>
               <div class="action-input-group">
@@ -910,23 +867,26 @@
           <div id="compliance-summary" class="inventory-empty">Loading current attestation...</div>
         </section>
 
-        <section class="admin-panel" id="panel-predictive-early-warnings-fleet-wide" data-panel-title="Predictive Early-Warnings (Fleet-Wide)">
-          <div class="admin-panel-header">
-            <h3>Predictive Early-Warnings (Fleet-Wide)</h3>
+      </div>
+
+      <section class="admin-panel admin-panel-wide" id="panel-predictive-early-warnings-fleet-wide" data-panel-title="Predictive Early-Warnings (Fleet-Wide)">
+        <div class="admin-panel-header">
+          <h3>Predictive Early-Warnings (Fleet-Wide)</h3>
+          <div class="admin-panel-actions">
             <button class="refresh-btn" id="predictions-refresh-btn">Refresh</button>
           </div>
-          <div class="table-container">
-            <table class="devices-table" id="predictions-summary-table">
-              <thead>
-                <tr><th>Hostname</th><th>Disk</th><th>RAM</th><th>WHEA</th></tr>
-              </thead>
-              <tbody id="predictions-summary-table-body">
-                <tr><td colspan="4" class="inventory-empty">Loading...</td></tr>
-              </tbody>
-            </table>
-          </div>
-        </section>
-      </div>
+        </div>
+        <div class="table-container">
+          <table class="devices-table" id="predictions-summary-table">
+            <thead>
+              <tr><th>Hostname</th><th>Disk</th><th>RAM</th><th>WHEA</th></tr>
+            </thead>
+            <tbody id="predictions-summary-table-body">
+              <tr><td colspan="4" class="inventory-empty">Loading...</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
 
       <section class="admin-panel admin-panel-wide" id="panel-predictive-failure-score-fleet-wide" data-panel-title="Predictive Failure Score (Fleet-Wide)">
         <div class="admin-panel-header">
@@ -1026,7 +986,7 @@
         </div>
       </section>
 
-      <section class="admin-panel admin-panel-wide" id="panel-auto-remediation-policy-engine" data-panel-title="Auto-Remediation Policy Engine">
+      <section class="admin-panel admin-panel-wide panel-user-hidden" id="panel-auto-remediation-policy-engine" data-panel-title="Auto-Remediation Policy Engine">
         <div class="admin-panel-header">
           <h3>Auto-Remediation Policy Engine</h3>
           <div class="admin-panel-actions">
@@ -1050,7 +1010,7 @@
         </div>
       </section>
 
-      <section class="admin-panel admin-panel-wide" id="panel-patch-deployment" data-panel-title="Patch Deployment">
+      <section class="admin-panel admin-panel-wide panel-user-hidden" id="panel-patch-deployment" data-panel-title="Patch Deployment">
         <div class="admin-panel-header">
           <h3>Patch Deployment</h3>
           <div class="admin-panel-actions">
@@ -1128,7 +1088,7 @@
         </div>
       </section>
 
-      <section class="admin-panel admin-panel-wide" id="panel-multi-site-and-remote-agents" data-panel-title="Multi-Site &amp; Remote Agents">
+      <section class="admin-panel admin-panel-wide panel-user-hidden" id="panel-multi-site-and-remote-agents" data-panel-title="Multi-Site &amp; Remote Agents">
         <div class="admin-panel-header">
           <h3>Multi-Site &amp; Remote Agents</h3>
           <div class="admin-panel-actions">
@@ -1159,7 +1119,7 @@
         </div>
       </section>
 
-      <section class="admin-panel admin-panel-wide" id="panel-rest-api-and-webhooks" data-panel-title="REST API &amp; Webhooks">
+      <section class="admin-panel admin-panel-wide panel-user-hidden" id="panel-rest-api-and-webhooks" data-panel-title="REST API &amp; Webhooks">
         <div class="admin-panel-header">
           <h3>REST API &amp; Webhooks</h3>
           <div class="admin-panel-actions">
@@ -1193,16 +1153,20 @@
       <section class="admin-panel admin-panel-wide" id="panel-software-deployment-catalog" data-panel-title="Software Deployment Catalog">
         <div class="admin-panel-header">
           <h3>Software Deployment Catalog</h3>
+          <div class="admin-panel-actions">
+            <button class="refresh-btn" id="catalog-add-toggle-btn">+ Add Package</button>
+          </div>
         </div>
         <p class="panel-note">
           Packages here are what technicians can install/uninstall from the fleet grid and device drawer - a technician
           can only pick a package by name, never author the install/uninstall command itself.
         </p>
-        <div class="software-catalog-form">
+        <div class="software-catalog-form hidden" id="catalog-form">
           <input type="text" id="catalog-name-input" placeholder="Display name (e.g. 7-Zip 23.01)">
           <input type="text" id="catalog-install-input" placeholder="Install command (e.g. msiexec /i \\share\7zip.msi /qn)">
           <input type="text" id="catalog-uninstall-input" placeholder="Uninstall command">
           <button class="refresh-btn" id="catalog-add-btn">Add Package</button>
+          <button class="refresh-btn" id="catalog-add-cancel-btn">Cancel</button>
         </div>
         <div class="admin-panel-status" id="catalog-form-status"></div>
         <div class="table-container">
@@ -1215,7 +1179,7 @@
         </div>
       </section>
 
-      <section class="admin-panel admin-panel-wide" id="panel-location-map" data-panel-title="Location Map">
+      <section class="admin-panel admin-panel-wide panel-user-hidden" id="panel-location-map" data-panel-title="Location Map">
         <div class="admin-panel-header">
           <h3>Location Map</h3>
           <div class="admin-panel-actions">
@@ -1236,7 +1200,7 @@
         </div>
       </section>
 
-      <section class="admin-panel admin-panel-wide" id="panel-network-health-map" data-panel-title="Network Health Map">
+      <section class="admin-panel admin-panel-wide panel-user-hidden" id="panel-network-health-map" data-panel-title="Network Health Map">
         <div class="admin-panel-header">
           <h3>Network Health Map</h3>
           <div class="admin-panel-actions">
@@ -1268,7 +1232,7 @@
         </div>
       </section>
 
-      <section class="admin-panel admin-panel-wide" id="panel-printer-and-shared-device-monitoring" data-panel-title="Printer &amp; Shared-Device Monitoring">
+      <section class="admin-panel admin-panel-wide panel-user-hidden" id="panel-printer-and-shared-device-monitoring" data-panel-title="Printer &amp; Shared-Device Monitoring">
         <div class="admin-panel-header">
           <h3>Printer &amp; Shared-Device Monitoring</h3>
           <div class="admin-panel-actions">
@@ -1334,7 +1298,7 @@
         </div>
       </section>
 
-      <section class="admin-panel admin-panel-wide" id="panel-warranty-claims" data-panel-title="Warranty Claims">
+      <section class="admin-panel admin-panel-wide panel-user-hidden" id="panel-warranty-claims" data-panel-title="Warranty Claims">
         <div class="admin-panel-header">
           <h3>Warranty Claims</h3>
           <div class="admin-panel-actions">
@@ -1359,7 +1323,7 @@
         </div>
       </section>
 
-      <section class="admin-panel admin-panel-wide" id="panel-spare-parts-and-reorder-suggestions" data-panel-title="Spare Parts &amp; Reorder Suggestions">
+      <section class="admin-panel admin-panel-wide panel-user-hidden" id="panel-spare-parts-and-reorder-suggestions" data-panel-title="Spare Parts &amp; Reorder Suggestions">
         <div class="admin-panel-header">
           <h3>Spare Parts &amp; Reorder Suggestions</h3>
           <div class="admin-panel-actions">
@@ -1402,7 +1366,7 @@
         </div>
       </section>
 
-      <section class="admin-panel admin-panel-wide" id="panel-configuration-baseline-and-drift-detection" data-panel-title="Configuration Baseline &amp; Drift Detection">
+      <section class="admin-panel admin-panel-wide panel-user-hidden" id="panel-configuration-baseline-and-drift-detection" data-panel-title="Configuration Baseline &amp; Drift Detection">
         <div class="admin-panel-header">
           <h3>Configuration Baseline &amp; Drift Detection</h3>
           <div class="admin-panel-actions">
@@ -1468,7 +1432,7 @@
         </div>
       </section>
 
-      <section class="admin-panel admin-panel-wide" id="panel-sla-and-reliability-scoring" data-panel-title="SLA &amp; Reliability Scoring">
+      <section class="admin-panel admin-panel-wide panel-user-hidden" id="panel-sla-and-reliability-scoring" data-panel-title="SLA &amp; Reliability Scoring">
         <div class="admin-panel-header">
           <h3>SLA &amp; Reliability Scoring</h3>
           <div class="admin-panel-actions">
@@ -1558,7 +1522,7 @@
         </div>
       </section>
 
-      <section class="admin-panel admin-panel-wide" id="panel-license-and-activation" data-panel-title="License &amp; Activation">
+      <section class="admin-panel admin-panel-wide panel-user-hidden" id="panel-license-and-activation" data-panel-title="License &amp; Activation">
         <div class="admin-panel-header">
           <h3>License &amp; Activation</h3>
         </div>
